@@ -146,8 +146,14 @@ async function newWallet(provider: YaciProvider): Promise<{ wallet: MeshWallet; 
     expect(datum.termsCommitment).toBe(termsCommitment(terms));
     expect(datum.owner).toBe(paymentKeyHashOf(user.address));
     expect(await kiln.listLocks(datum.owner)).toHaveLength(1);
-    const solverUtxos = await provider.fetchAddressUTxOs(solver.address);
-    expect(solverUtxos.some((u) => u.input.txHash === lockTx)).toBe(true);
+    // The fee goes to the enterprise address of the Solver's key, not to the
+    // base address its wallet uses.
+    const { feeAddress } = kiln.getScripts();
+    const feeUtxos = await provider.fetchAddressUTxOs(feeAddress);
+    expect(feeUtxos.find((u) => u.input.txHash === lockTx)?.output.amount).toContainEqual({
+      unit: "lovelace",
+      quantity: "2000000",
+    });
 
     // An early refund is rejected: by the builder's check, and by the chain
     // when the check is bypassed (the tx is not valid yet).

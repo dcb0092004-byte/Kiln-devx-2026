@@ -184,17 +184,18 @@ async function deploy(args: string[]): Promise<void> {
     solverPkh,
   };
   // The address and policy id only depend on the network id, not the slot clock.
-  const { policyId, lockAddress } = deriveKilnScripts(
+  const { policyId, lockAddress, feeAddress } = deriveKilnScripts(
     deployment,
     file.network === "mainnet" ? "mainnet" : "preprod",
   );
-  const path = saveDeploymentFile({ ...file, ...deployment, policyId, lockAddress });
+  const path = saveDeploymentFile({ ...file, ...deployment, policyId, lockAddress, feeAddress });
   console.log(`Kiln deployment written to ${path}`);
   console.log(`  solver pkh:        ${solverPkh}`);
   console.log(`  min fee:           ${minFeeLovelace} lovelace`);
   console.log(`  min refund delay:  ${minRefundDelayMs} ms`);
   console.log(`  policy id:         ${policyId}`);
   console.log(`  lock address:      ${lockAddress}`);
+  console.log(`  fee address:       ${feeAddress}`);
 }
 
 async function setPaused(paused: boolean): Promise<void> {

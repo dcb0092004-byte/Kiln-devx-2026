@@ -52,6 +52,17 @@ Prefer the Docker distribution? Download it and replace the last line of the
 `dev` recipe with the devkit directory's `./bin/devkit.sh start`. See the
 [DevKit docs](https://devkit.yaci.xyz/introduction) for both paths.
 
+## Port 3001 taken
+
+The devnet node listens on port 3001, which a Next.js dev server also takes
+when 3000 is busy. `just test` checks the port first and stops with a message
+if it is in use. Pick a free one for both recipes with `YACI_NODE_PORT`:
+
+```bash
+YACI_NODE_PORT=3101 just test
+YACI_NODE_PORT=3101 just dev
+```
+
 ## Funding test wallets
 
 Inside the running devnet shell you can top up any address:

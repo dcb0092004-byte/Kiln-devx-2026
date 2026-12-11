@@ -71,6 +71,12 @@ export type KilnScripts = {
   policyId: string;
   /** The enterprise script address collateral is locked at. */
   lockAddress: string;
+  /**
+   * Where lock transactions pay the Solver's fee: the enterprise address of
+   * `solverPkh`. The Solver's wallet may use a base address (same key, with a
+   * stake key) and then does not list these UTxOs: query this address.
+   */
+  feeAddress: string;
 };
 
 /** The lock datum, decoded. Field order matches on-chain LockDatum. */
@@ -164,7 +170,11 @@ export function deriveKilnScripts(
   const policyId = resolveScriptHash(kiln, LANGUAGE_VERSION);
   const builder = new TxBuilder({ network });
   const lockAddress = builder.scriptAddress({ code: kiln, version: LANGUAGE_VERSION });
-  return { kiln, policyId, lockAddress };
+  const feeAddress = serializeAddressObj(
+    pubKeyAddress(deployment.solverPkh),
+    builder.network.networkId,
+  );
+  return { kiln, policyId, lockAddress, feeAddress };
 }
 
 /** policy id + asset name: the receipt's unit for a commitment. */
@@ -277,7 +287,7 @@ export class KilnContract {
     this.scripts = deriveKilnScripts(input.deployment, input.network);
   }
 
-  /** The parameterised script, policy id and lock address. Pure: no network. */
+  /** The parameterised script, policy id, lock address and fee address. Pure: no network. */
   getScripts(): KilnScripts {
     return this.scripts;
   }
@@ -287,13 +297,6 @@ export class KilnContract {
       throw new Error("This KilnContract has no wallet: pass one to build transactions");
     }
     return this.wallet;
-  }
-
-  private solverAddress(): string {
-    return serializeAddressObj(
-      pubKeyAddress(this.deployment.solverPkh),
-      this.builder.network.networkId,
-    );
   }
 
   /**
@@ -366,7 +369,7 @@ export class KilnContract {
           label: "lock",
         }),
         output({
-          address: this.solverAddress(),
+          address: this.scripts.feeAddress,
           value: { lovelace: input.feeLovelace },
           label: "fee",
         }),

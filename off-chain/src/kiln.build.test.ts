@@ -133,7 +133,7 @@ describe.runIf(bundled)("Lock and Refund built offline, validator evaluated", ()
     expect(datum.owner).toBe("0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c");
     expect(datum.refundAfter).toBe(BigInt(refundAfterMs));
     expect(built.redeemers.length).toBe(1); // the mint
-    const fee = built.outputs.find((o) => o.label === "fee");
+    const fee = built.outputs.find((o) => o.address === kiln.getScripts().feeAddress);
     expect(fee?.value.lovelace).toBe(2_000_000n);
   });
 

@@ -178,6 +178,8 @@ export type DeploymentFile = {
   solverPkh?: string;
   policyId?: string;
   lockAddress?: string;
+  /** The Solver's fee arrives here: the enterprise address of solverPkh. */
+  feeAddress?: string;
   updatedAt?: string;
 };
 
