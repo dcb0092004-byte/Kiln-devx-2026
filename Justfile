@@ -37,19 +37,32 @@ test-off-chain:
     @echo '{{BOLD + CYAN}}▶ off-chain · testing · MeshJS{{NORMAL}}'
     @just -f off-chain/Justfile test
 
+# --- Solver ---
+build-solver:
+    @just -f solver/Justfile build
+
+test-solver:
+    @just -f solver/Justfile test
+
+solver: build-solver
+    @cd solver && npm start
+
+solver-mock:
+    @just -f solver/Justfile mock
+
 # --- Devnet (Yaci DevKit) ---
 test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
 # --- Aggregate tasks ---
-build: build-shared build-on-chain build-off-chain
+build: build-shared build-on-chain build-off-chain build-solver
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
 # Build shared and the blueprint first (consumers read ../blueprint/plutus.json), then run
 # each component's tests in role order. A fullstack `protocol` component is the
 # blueprint producer, so it builds and tests first.
-test: build-shared test-shared build-on-chain test-on-chain test-off-chain test-integration
+test: build-shared test-shared build-on-chain test-on-chain test-off-chain test-solver test-integration
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
 clean:
@@ -57,5 +70,6 @@ clean:
     just -f on-chain/Justfile clean
     just -f off-chain/Justfile clean
     just -f devnet/Justfile clean
+    just -f solver/Justfile clean
     rm -f blueprint/plutus.json
     @echo '{{BOLD + GREEN}}✓ Clean complete{{NORMAL}}'

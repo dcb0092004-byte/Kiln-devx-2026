@@ -1,0 +1,37 @@
+{
+  "name": "kiln-solver",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "start": "node dist/index.js",
+    "dev": "tsx watch src/index.ts",
+    "mock": "node dist/index.js --mock",
+    "borrow-once": "tsx src/probe.ts borrow",
+    "bridge-once": "tsx src/probe.ts bridge",
+    "test:fork": "npm run build && node test/fork.mjs",
+    "test:bridge": "npm run build && node test/bridge-history.mjs"
+  },
+  "dependencies": {
+    "@hono/node-server": "1.19.19",
+    "@kiln/shared": "file:../shared",
+    "@meshsdk/core": "2.0.1",
+    "@scure/base": "2.0.0",
+    "better-sqlite3": "12.11.1",
+    "dotenv": "16.6.1",
+    "hono": "4.13.24",
+    "viem": "2.58.12",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "7.6.13",
+    "@types/node": "22.19.11",
+    "tsx": "4.21.0",
+    "typescript": "5.9.3"
+  }
+}

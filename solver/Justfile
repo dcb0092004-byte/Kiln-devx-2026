@@ -1,0 +1,20 @@
+_install:
+    @if [ ! -d node_modules ] || [ package-lock.json -nt node_modules ]; then npm ci --no-fund --no-audit; fi
+
+_shared:
+    @just -f ../shared/Justfile build
+
+build: _shared _install
+    @npm run --silent build
+
+test: _shared _install
+    @npm test
+
+clean:
+    @rm -rf node_modules dist
+
+dev: _shared _install
+    @npm run --silent dev
+
+mock: build
+    @npm run --silent mock

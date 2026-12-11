@@ -31,7 +31,7 @@ Solver 由 Martin 负责。用户在 Kiln 前端使用 Cardano 钱包签署锁�
 
 `Terms` 沿用 shared 字段，包括 `receiveChain`、`receiveAddress`、`receiveAsset`、`borrowAmount`、`collateralLovelace`、`ownerAddress`、`expiresAt` 和 `nonce`。金额以基础单位整数字符串传输，借款和锁仓金额分别按 6 位小数和 lovelace 解析。服务端验证正整数、支持的市场、地址格式和链与资产的配对。错误码和对外状态使用 shared 已定义值，新增契约字段由团队共同确认。
 
-Mock 用内存状态模拟 lock 在第 5 秒确认、borrow 在第 10 秒确认、deliver 在第 15 秒确认。Mock 用预设的有效 `nonce` 触发交付失败。D2 的地址校验同样适用于 Mock。
+Mock 用内存状态模拟 lock 在第 5 秒确认、borrow 在第 10 秒确认、deliver 在第 15 秒确认。Mock 用预设的有效 `nonce` 触发交付失败或显式模拟 USDCx 交付。D2 的地址校验同样适用于 Mock。
 
 ## 放款、交付与恢复
 
@@ -81,6 +81,7 @@ SQLite 保存订单、已验证的锁仓输出引用、各阶段交易和回执�
 
 ## 参考
 
+- [Solver 运行和配置](../solver/README.md)
 - [Solver 技术验证和复跑命令](../experiments/solver/README.md)
 
 - [《Kiln 开发计划》§3、§6、§8、§12、D2、D4–D6、M1–M8、L6–L9](https://docs.google.com/document/d/1rqzNV_xpQuQmP06Yvb7sdCklMF5uL_lBRlHYHc2rOe8/edit?tab=t.0)
