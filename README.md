@@ -13,6 +13,9 @@ kiln/
 ├── on-chain/                   # Aiken
 ├── off-chain/                  # MeshJS (TypeScript)
 ├── devnet/                     # Yaci DevKit (TypeScript)
+├── solver/                     # Solver service: watches locks, borrows on Aave Sepolia, delivers
+├── frontend/                   # Next.js app: the borrow flow
+├── docs/                       # Demo script and deployment guide
 ├── blueprint/                  # CIP-57 Plutus blueprint (drop or build plutus.json here)
 ├── spec/                       # Protocol specification (plain Markdown)
 └── README.md
@@ -25,6 +28,15 @@ just build    # Build all components (on-chain first, so the blueprint exists)
 just test     # Build the blueprint, then run every component's tests in order
 just clean    # Remove build artifacts
 ```
+
+## Run the app
+
+```bash
+just solver-mock    # the Solver API on :8787, orders advance on a timer (no keys)
+just frontend       # the web app on http://localhost:3000
+```
+
+Connect with **Try with a demo wallet** and follow [docs/demo.md](docs/demo.md), the three-minute demo. To put the demo online on free plans (Solver on Render, frontend on Vercel), see [docs/deploy.md](docs/deploy.md).
 
 ## Development
 
@@ -66,7 +78,7 @@ just -f off-chain/Justfile unpause
 
 New locks are gated by a **Settings** instance from IOG's [contracts-library](https://github.com/input-output-hk/contracts-library) (beta): while its `pause_protocol` flag is `true`, no lock can be created. The Settings validator ships precompiled in `@contracts-library/meshjs`, so it isn't in `blueprint/plutus.json`. The library is pre-release and not audited.
 
-`blueprint/plutus.json` is committed so that `solver/` and `frontend/` can build `kiln-off-chain` without installing Aiken. Rebuild it with `just build-on-chain` after any validator change and commit it with that change.
+`blueprint/plutus.json` is committed so that `frontend/` can build `kiln-off-chain` without installing Aiken. Rebuild it with `just build-on-chain` after any validator change and commit it with that change.
 
 ## Devnet: Yaci DevKit
 
