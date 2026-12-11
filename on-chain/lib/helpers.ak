@@ -83,6 +83,9 @@ pub const test_commitment =
 /// 1.5 ADA, roughly the $0.60 minimum fee at $0.40 per ADA.
 pub const test_min_fee = 1_500_000
 
+/// The min_refund_delay parameter in tests: 1 hour, as on preprod.
+pub const test_min_refund_delay = 3_600_000
+
 /// The lock transaction's validity upper bound (POSIX ms).
 pub const test_now = 1_765_400_000_000
 

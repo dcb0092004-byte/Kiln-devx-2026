@@ -27,9 +27,12 @@ validator kiln(
   settings_policy: PolicyId,          // Settings instance NFT policy
   settings_token_name: AssetName,     // Settings instance NFT name
   min_fee: Int,                       // minimum origination fee, lovelace
+  min_refund_delay: Int,              // ms; 3_600_000 (1 hour) on preprod
   solver_pkh: VerificationKeyHash,    // the Solver's payment key hash
 )
 ```
+
+`min_refund_delay` is a parameter rather than a constant so a local devnet deployment can use a short delay (30 seconds) and test Refund end to end; preprod uses 1 hour. Each value gives a different script, so a deployment cannot change it later.
 
 ## Datum
 
@@ -66,7 +69,7 @@ The mint handler checks all of the following:
 5. `datum.collateral > 0`, `datum.borrow_amount > 0`, and the output holds at least `datum.collateral` lovelace.
 6. `datum.owner` is among the transaction's required signers.
 7. `datum.fee >= min_fee`, and the outputs paid to `solver_pkh` (payment credential) add up to at least `datum.fee` lovelace.
-8. The validity range has a finite upper bound `U`, and `U + 1 hour <= datum.refund_after <= U + 7 days`.
+8. The validity range has a finite upper bound `U`, and `U + min_refund_delay <= datum.refund_after <= U + 7 days`.
 9. The Settings reference input is present and `pause_protocol` is `False`.
 
 ### Refund (spend `Refund`, mint `BurnReceipt`)

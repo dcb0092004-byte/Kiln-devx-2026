@@ -9,9 +9,10 @@ use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Transaction, placeholder,
 }
 use helpers.{
-  mock_output_reference, one_day, one_hour, test_commitment, test_kiln_policy,
-  test_min_fee, test_now, test_owner, test_settings_policy,
-  test_settings_token_name, test_solver, test_stranger, with_settings,
+  mock_output_reference, one_day, test_commitment, test_kiln_policy,
+  test_min_fee, test_min_refund_delay, test_now, test_owner,
+  test_settings_policy, test_settings_token_name, test_solver, test_stranger,
+  with_settings,
 }
 use protocol_settings
 
@@ -54,11 +55,10 @@ pub type SpendAction {
   Liquidate
 }
 
-/// refund_after must be at least this long after the lock's validity upper
-/// bound (1 hour), giving the Solver time to borrow and deliver...
-pub const min_refund_delay: Int = 3_600_000
-
-/// ...and at most this long (7 days), so collateral is never stuck for long.
+/// refund_after is at most this long (7 days) after the lock's validity upper
+/// bound, so collateral is never stuck for long. The minimum is the
+/// `min_refund_delay` parameter (1 hour on preprod), which gives the Solver
+/// time to borrow and deliver before the owner can refund.
 pub const max_refund_delay: Int = 604_800_000
 
 // ------------------------------ VALIDATOR -------------------------------------
@@ -67,6 +67,7 @@ validator kiln(
   settings_policy: PolicyId,
   settings_token_name: AssetName,
   min_fee: Int,
+  min_refund_delay: Int,
   solver_pkh: VerificationKeyHash,
 ) {
   mint(redeemer: MintAction, policy_id: PolicyId, tx: Transaction) {
@@ -81,6 +82,7 @@ validator kiln(
           tx,
           policy_id,
           min_fee,
+          min_refund_delay,
           solver_pkh,
         )
       }
@@ -128,6 +130,7 @@ fn validate_lock(
   tx: Transaction,
   policy_id: PolicyId,
   min_fee: Int,
+  min_refund_delay: Int,
   solver_pkh: VerificationKeyHash,
 ) -> Bool {
   let Transaction { mint, outputs, extra_signatories, validity_range, .. } = tx
@@ -195,6 +198,7 @@ fn run_mint(redeemer: MintAction, tx: Transaction) -> Bool {
     test_settings_policy,
     test_settings_token_name,
     test_min_fee,
+    test_min_refund_delay,
     test_solver,
     redeemer,
     test_kiln_policy,
@@ -207,6 +211,7 @@ fn run_spend(datum: LockDatum, redeemer: SpendAction, tx: Transaction) -> Bool {
     test_settings_policy,
     test_settings_token_name,
     test_min_fee,
+    test_min_refund_delay,
     test_solver,
     Some(datum),
     redeemer,
@@ -403,7 +408,12 @@ test lock_fails_when_datum_commitment_differs_from_token_name() fail {
 test lock_fails_when_refund_after_too_early() fail {
   run_mint(
     MintReceipt,
-    lock_tx(LockDatum { ..good_datum(), refund_after: test_now + one_hour - 1 }),
+    lock_tx(
+      LockDatum {
+        ..good_datum(),
+        refund_after: test_now + test_min_refund_delay - 1,
+      },
+    ),
   )
 }
 
