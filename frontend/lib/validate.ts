@@ -13,16 +13,9 @@ export function amountError(amount: string, maxUsdc: number): MessageKey | null 
   return null;
 }
 
-/**
- * The receive address check (dev plan L6). With the mock Solver, an address
- * ending in "fail" makes the deliver stage fail (to test that screen); it is
- * accepted only when the lock is simulated.
- */
-export function receiveAddressError(chain: ReceiveChain, address: string, allowMockFail: boolean): MessageKey | null {
+/** The receive address check (dev plan L6): an i18n key for the problem, or null. */
+export function receiveAddressError(chain: ReceiveChain, address: string): MessageKey | null {
   const v = address.trim();
-  if (allowMockFail && v.endsWith("fail") && (chain === "ethereum-sepolia" ? v.startsWith("0x") : v.startsWith("addr_test1"))) {
-    return null;
-  }
   if (chain === "cardano-preprod") return isCardanoTestnetAddress(v) ? null : "review.err.cardano";
   return isEvmAddress(v) ? null : "review.err.sepolia";
 }

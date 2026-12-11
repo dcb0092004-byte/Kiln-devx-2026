@@ -109,6 +109,7 @@ const en = {
   "review.signing": "Waiting for your wallet…",
   "review.posting": "Sending the order to the Solver…",
   "review.stub": "Simulated lock: nothing is signed.",
+  "review.demoFail": "Demo: make the delivery fail (to show that screen)",
 
   "progress.title": "Progress",
   "progress.stage.lock": "Lock collateral",
@@ -287,6 +288,7 @@ const zh: Record<MessageKey, string> = {
   "review.signing": "等待钱包签名…",
   "review.posting": "正在提交订单…",
   "review.stub": "模拟锁仓：不会签名。",
+  "review.demoFail": "演示：让交付失败（用于展示该页面）",
 
   "progress.title": "进度",
   "progress.stage.lock": "锁定抵押品",

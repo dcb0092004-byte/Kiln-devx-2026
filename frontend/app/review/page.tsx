@@ -17,7 +17,7 @@ import { useI18n } from "@/lib/i18n";
 import { lockCollateral } from "@/lib/kiln-tx";
 import { AAVE_SEPOLIA_SAMPLE } from "@/lib/markets/fixtures";
 import { requiredCollateralAda } from "@/lib/risk";
-import { buildTerms } from "@/lib/terms";
+import { buildTerms, MOCK_FAILURE_NONCE } from "@/lib/terms";
 import { solver } from "@/lib/solver-client";
 import { badge, btnGhost, btnPrimary, h1, input, label } from "@/lib/ui";
 import { useSolverConfig } from "@/lib/use-solver-config";
@@ -39,6 +39,7 @@ export default function ReviewPage() {
   );
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [checked, setChecked] = useState(false);
+  const [demoFail, setDemoFail] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<KilnError>();
 
@@ -57,7 +58,7 @@ export default function ReviewPage() {
   // The address field: empty means "my wallet's address" for Cardano.
   const typed = flow.receiveAddress ?? "";
   const address = chain === "cardano-preprod" && typed === "" ? (connected?.address ?? "") : typed;
-  const addressError = address === "" ? null : receiveAddressError(chain, address, USE_TX_STUB);
+  const addressError = address === "" ? null : receiveAddressError(chain, address);
   const asset = RECEIVE_ASSET_FOR[chain];
   const ready = connected !== undefined && address !== "" && addressError === null;
 
@@ -76,10 +77,10 @@ export default function ReviewPage() {
       receiveChain: chain,
       receiveAddress: address,
       ownerAddress: connected.address,
+      nonce: USE_TX_STUB && demoFail ? MOCK_FAILURE_NONCE : undefined,
     });
     try {
-      // The mock's "...fail" test addresses are not real addresses: skip the strict check for them.
-      if (!terms.receiveAddress.endsWith("fail")) parseTerms(terms);
+      parseTerms(terms);
       setPhase("signing");
       const { txHash } = await lockCollateral({
         terms,
@@ -177,7 +178,20 @@ export default function ReviewPage() {
               </div>
             ))}
           </dl>
-          {USE_TX_STUB && <p className={`${badge("ember")} mt-4 self-start`}>{t("review.stub")}</p>}
+          {USE_TX_STUB && (
+            <>
+              <p className={`${badge("ember")} mt-4 self-start`}>{t("review.stub")}</p>
+              <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-ink-soft">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-[var(--color-ember)]"
+                  checked={demoFail}
+                  onChange={(e) => setDemoFail(e.target.checked)}
+                />
+                {t("review.demoFail")}
+              </label>
+            </>
+          )}
           <div className="mt-auto pt-6">
             {error && !confirmOpen && <ErrorNotice error={error} onRetry={() => setConfirmOpen(true)} />}
             <button

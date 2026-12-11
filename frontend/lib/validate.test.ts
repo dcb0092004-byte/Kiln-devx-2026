@@ -18,17 +18,16 @@ describe("validate", () => {
   });
 
   it("checks receive addresses per chain", () => {
-    expect(receiveAddressError("cardano-preprod", ADDR, false)).toBeNull();
-    expect(receiveAddressError("cardano-preprod", "0x8ba1f109551bD432803012645Ac136ddd64DBA72", false)).toBe(
+    expect(receiveAddressError("cardano-preprod", ADDR)).toBeNull();
+    expect(receiveAddressError("cardano-preprod", "0x8ba1f109551bD432803012645Ac136ddd64DBA72")).toBe(
       "review.err.cardano",
     );
-    expect(receiveAddressError("ethereum-sepolia", "0x8ba1f109551bD432803012645Ac136ddd64DBA72", false)).toBeNull();
-    expect(receiveAddressError("ethereum-sepolia", ADDR, false)).toBe("review.err.sepolia");
+    expect(receiveAddressError("ethereum-sepolia", "0x8ba1f109551bD432803012645Ac136ddd64DBA72")).toBeNull();
+    expect(receiveAddressError("ethereum-sepolia", ADDR)).toBe("review.err.sepolia");
   });
 
-  it("accepts the mock's fail addresses only when the lock is simulated", () => {
-    expect(receiveAddressError("cardano-preprod", "addr_test1qfail", true)).toBeNull();
-    expect(receiveAddressError("cardano-preprod", "addr_test1qfail", false)).toBe("review.err.cardano");
-    expect(receiveAddressError("ethereum-sepolia", "0xfail", true)).toBeNull();
+  it("rejects test strings that are not addresses", () => {
+    expect(receiveAddressError("cardano-preprod", "addr_test1qfail")).toBe("review.err.cardano");
+    expect(receiveAddressError("ethereum-sepolia", "0xfail")).toBe("review.err.sepolia");
   });
 });
