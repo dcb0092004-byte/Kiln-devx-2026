@@ -16,10 +16,9 @@ The simulated demo is deployed:
 | Frontend | https://kiln-devx-2026.vercel.app | Vercel project `kiln-devx-2026` (team "Astrvo's projects") |
 | Solver, mock mode | https://kiln-solver.onrender.com | Render Blueprint `kiln`, service `kiln-solver` (Free, Singapore) |
 
-Both deploy from the fork [`Astrvo/Kiln-devx-2026`](https://github.com/Astrvo/Kiln-devx-2026), not from this repository. Render and Vercel install a GitHub app on the repository they deploy, and this repository's owner has not approved one. To put new work on the site after it lands on main here:
+Both deploy from the fork [`Astrvo/Kiln-devx-2026`](https://github.com/Astrvo/Kiln-devx-2026), not from this repository. Render and Vercel install a GitHub app on the repository they deploy, and this repository's owner has not approved one; on the fork, both apps are installed with access to that one repository.
 
-1. Sync the fork: run `gh repo sync Astrvo/Kiln-devx-2026`, or click **Sync fork** on the fork's GitHub page. Vercel then redeploys the frontend on its own.
-2. Redeploy the Solver: in the Render dashboard, open **kiln-solver** and choose **Manual Deploy > Deploy latest commit**. The Blueprint was created from the fork's public URL, so Render does not deploy on push.
+To put new work on the site after it lands on main here, sync the fork: run `gh repo sync Astrvo/Kiln-devx-2026`, or click **Sync fork** on the fork's GitHub page. Only the fork's owner and the collaborators they add can sync it. The sync is a push to the fork's main, so Vercel and Render both redeploy on their own, in a minute or two for Vercel and about five for Render. If Render does not start a deploy, open **kiln-solver** in its dashboard and choose **Manual Deploy > Deploy latest commit**.
 
 To deploy from this repository directly, its owner approves the Render and Vercel GitHub apps. Then follow the steps below, and both services redeploy on every push to main.
 
