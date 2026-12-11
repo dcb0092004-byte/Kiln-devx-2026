@@ -50,19 +50,32 @@ solver: build-solver
 solver-mock:
     @just -f solver/Justfile mock
 
+# --- Frontend (leo) ---
+build-frontend:
+    @echo '{{BOLD + CYAN}}▶ frontend · building · Next.js{{NORMAL}}'
+    @just -f frontend/Justfile build
+
+test-frontend:
+    @echo '{{BOLD + CYAN}}▶ frontend · testing · Next.js{{NORMAL}}'
+    @just -f frontend/Justfile test
+
+# Run the frontend on http://localhost:3000 (with `just solver-mock` beside it). Long-running: not part of build/test.
+frontend:
+    @just -f frontend/Justfile dev
+
 # --- Devnet (Yaci DevKit) ---
 test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
 # --- Aggregate tasks ---
-build: build-shared build-on-chain build-off-chain build-solver
+build: build-shared build-on-chain build-off-chain build-solver build-frontend
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
 # Build shared and the blueprint first (consumers read ../blueprint/plutus.json), then run
 # each component's tests in role order. A fullstack `protocol` component is the
 # blueprint producer, so it builds and tests first.
-test: build-shared test-shared build-on-chain test-on-chain test-off-chain test-solver test-integration
+test: build-shared test-shared build-on-chain test-on-chain test-off-chain test-solver test-frontend test-integration
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
 clean:
@@ -71,5 +84,6 @@ clean:
     just -f off-chain/Justfile clean
     just -f devnet/Justfile clean
     just -f solver/Justfile clean
+    just -f frontend/Justfile clean
     rm -f blueprint/plutus.json
     @echo '{{BOLD + GREEN}}✓ Clean complete{{NORMAL}}'
