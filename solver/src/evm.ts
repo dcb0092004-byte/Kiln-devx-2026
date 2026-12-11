@@ -108,7 +108,9 @@ export class Evm {
     const fromHealth = ceil(lackHealth, wethLiquidation);
     const fromCapacity = ceil(lackCapacity, ltv);
     const requiredBase = fromHealth > fromCapacity ? fromHealth : fromCapacity;
-    return ceil((requiredBase + 2n) * 10n ** 18n, collateralPrice);
+    // Allow for interest accruing while the approval and supply are being confirmed.
+    const supplyBuffer = ceil(value + requiredBase, 1000n);
+    return ceil((requiredBase + supplyBuffer + 2n) * 10n ** 18n, collateralPrice);
   }
 
   supply(amount: bigint): Call {

@@ -13,7 +13,7 @@ export type Deployment = { network: "preprod"; lockAddress: string; policyId: st
 type Quantity = { unit: string; quantity: string };
 type KoiosAsset = { policy_id: string; asset_name: string; quantity: string };
 type KoiosOutput = { payment_addr: { bech32: string }; tx_hash: string; tx_index: number;
-  value: string; asset_list?: KoiosAsset[]; inline_datum?: { bytes: string } | null };
+  value: string; asset_list?: KoiosAsset[]; inline_datum?: { bytes: string | null } | null };
 type KoiosTx = { tx_hash: string; block_height: number; tx_timestamp: number; outputs: KoiosOutput[];
   inputs: KoiosOutput[]; assets_minted?: KoiosAsset[];
   plutus_contracts?: { script_hash: string; valid_contract: boolean; input: { redeemer: {
@@ -70,7 +70,7 @@ async function request<T>(base: string, path: string, body?: object, empty404 = 
 
 function normalize(outputs: KoiosOutput[]): BlockfrostOutput[] {
   return outputs.map(output => ({ address: output.payment_addr.bech32, output_index: output.tx_index,
-    inline_datum: output.inline_datum?.bytes,
+    inline_datum: output.inline_datum?.bytes ?? undefined,
     amount: [{ unit: "lovelace", quantity: output.value },
       ...(output.asset_list ?? []).map(asset => ({ unit: asset.policy_id + asset.asset_name, quantity: asset.quantity }))],
   }));
@@ -94,8 +94,8 @@ function credited(tx: KoiosTx, addr: string) {
 export class Cardano {
   constructor(private deployment: Deployment, private blockfrost?: string) {}
 
-  private transactions(hashes: string[], scripts = false) {
-    return request<KoiosTx[]>(koios, "tx_info", { _tx_hashes: hashes, _assets: true, _scripts: scripts });
+  private transactions(hashes: string[], scripts = false, bytecode = false) {
+    return request<KoiosTx[]>(koios, "tx_info", { _tx_hashes: hashes, _assets: true, _scripts: scripts, _bytecode: bytecode });
   }
 
   async tip() {
@@ -121,7 +121,8 @@ export class Cardano {
       data = { height: tx.block_height, time: (tx.block_time ?? block?.time ?? NaN) * 1000, outputs: outputs!.outputs };
       tip = latest!.height;
     } else {
-      const [transactions, latest] = await Promise.all([this.transactions([id], true), this.tip()]);
+      // Koios omits inline datum CBOR unless _bytecode is enabled.
+      const [transactions, latest] = await Promise.all([this.transactions([id], true, true), this.tip()]);
       koiosLock = transactions?.find(tx => tx.tx_hash === id);
       if (!koiosLock) return undefined;
       if (!koiosLock.plutus_contracts?.some(script => script.script_hash === this.deployment.policyId &&

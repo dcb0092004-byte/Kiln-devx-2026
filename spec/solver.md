@@ -40,7 +40,7 @@ Mock 用内存状态模拟 lock 在第 5 秒确认、borrow 在第 10 秒确认�
 1. 按 `lockTxHash` 查对应交易输出，锁定 `txHash#outputIndex`。验证交易成功且达到确认要求，输出位于 D5 脚本地址并仍未花费，持有精确的 `policyId + termsCommitment` 收据且数量为 `1`。核对 inline Datum 的 `terms_commitment`、抵押额、借款额和 owner 支付凭证，并核对实际输出中的 lovelace。
 2. 以链上的锁仓确认时间核对 `expiresAt`，索引器读到交易的时刻仅用于诊断。借款前再确认锁仓输出仍有效。链上证据不符或无法取得时，禁止放款。错误条款先提交时，有效条款仍须能登记和推进。已验证的订单条款保持不可变。
 3. 按模拟 ADA 价格、最大 LTV `25%` 和 `MAX_BORROW_USDC` 验证借款。示例配置为 `ADA_USD_PRICE=0.40`、`MAX_BORROW_USDC=100`。借款上限和 LTV 校验使用整数金额，精确接受上限边界。
-4. Solver 用 Aave oracle、可借额度、现有债务和抵押清算阈值检查借后健康因子，最低 `1.5`。需要补仓时，在 WETH supply 确认后重读账户并模拟借款。P1 在借款前确认并分配足够的 Circle USDC 交付库存。
+4. Solver 用 Aave oracle、可借额度、现有债务和抵押清算阈值检查借后健康因子，最低 `1.5`。计算补仓量时为确认期间的债务计息留出余量。WETH supply 确认后重读账户，复核借后健康因子并模拟借款。P1 在借款前确认并分配足够的 Circle USDC 交付库存。
 
 ### 交付及链上证据
 
@@ -51,7 +51,9 @@ Mock 用内存状态模拟 lock 在第 5 秒确认、borrow 在第 10 秒确认�
 
 xReserve 使用 Circle Sepolia USDC 和 Cardano 域 `10004`。`remoteRecipient` 为 4 字节类型标签加 28 字节支付凭证。Base 地址的 `hookData` 为 66 个零字节、1 字节质押凭证类型和 28 字节质押凭证，Enterprise 为 `0x`。实现使用 shared 内的部署常量和 Preprod asset unit。先用独立小额交易测量费用、净到账和两链交易关联，再接入自动交付。根据 Sepolia 交易哈希和存款事件索引核对 Circle attestation，并用完整的 attestation payload 匹配 Preprod 铸币验证器的见证。用匹配交易中分配给收款地址的输出确认净到账。
 
-真实 deposit 广播后保持 `submitted`，超过 15 分钟时附 `DELIVERY_DELAYED` 并继续追踪。晚到的铸币可确认原订单。演示可另开显式的 `simulated` 订单。对外沿用 shared 的单个阶段 `txHash`，P1 的源链及目标链交易证据均在订单侧保存并纳入验收记录。
+真实 deposit 广播后保持 `submitted`，满 15 分钟时附 `DELIVERY_DELAYED`。重启后用原存款哈希和日志索引继续核对，晚到的铸币可确认原订单。演示可另开显式的 `simulated` 订单。对外沿用 shared 的单个阶段 `txHash`，P1 的源链及目标链交易证据均在订单侧保存并纳入验收记录。
+
+P1 联调记录分别写明订单约定金额、源链存款、费用上限和目标地址实收。当前 Solver 在实收达到订单金额时确认交付，金额仍需独立验收。2026-12-11 的小额单借出 10 USDC，源链存入 20 USDC，Preprod 实收 15 USDCx，存款至铸币耗时 27 分 24 秒。该结果验证了跨链和延迟后到账，正式的 25 USDCx 净到账仍需单独验收。[Sepolia 存款](https://sepolia.etherscan.io/tx/0xe7249291958de59090276ce6f13b6b22eb8aaeb52de94a2eaf1289544ca2db79) · [Preprod 铸币](https://preprod.cardanoscan.io/transaction/383444bea8ae241e7df9ba7341d3679d43585f9e4d32c05a4bf6cf5a89cb539f)
 
 ### 持久化与恢复
 

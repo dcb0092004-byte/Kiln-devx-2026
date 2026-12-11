@@ -27,7 +27,7 @@ cp -n solver/.env.example solver/.env.local
 just solver
 ```
 
-- Real mode starts read-only if the Preprod deployment or Sepolia credentials are missing. Registration returns an API error with HTTP 503 until that route is available.
+- `GET /health` reports process liveness. Real mode starts read-only if the Preprod deployment or Sepolia credentials are missing, and order registration returns HTTP 503. A missing `XRESERVE_FEE_USDC` also returns 503 for P1. Verify the deployment, signer, gas and WETH funding before locking collateral, and check the separate Circle USDC inventory for P1.
 - P0 pays the amount from the Aave Sepolia USDC contract. P1 requires Circle Sepolia USDC inventory and an explicit, verified `XRESERVE_FEE_USDC`. This amount is added to the quoted principal and sent as the deposit's maximum fee. Review the current Preprod bridge fee before enabling the route.
 - The SQLite database binds to the EVM account. Use one local database and one writer per Solver wallet. A pending transaction is replayed with the same signed bytes. If the source outcome remains unknown and the collateral has been spent, Solver stops replaying that borrow and continues checking its receipt. Preserve the database across restarts and upgrades. `just clean` leaves it intact.
 
@@ -42,7 +42,11 @@ The bridge probe prints the source transaction after confirmation. The destinati
 
 ## Verification
 
-`npm --prefix solver run test:bridge` checks two public xReserve/Preprod transaction pairs with read-only RPC calls. `npm --prefix solver run test:fork` uses a local Anvil fork with chain ID 11155111 and validates an actual Aave borrow and ERC-20 payout. The integration test writes only to the local Anvil fork. Start it in a separate terminal.
+The [public-testnet end-to-end case and run record](test/e2e/preprod.md) covers a Preprod lock through Sepolia payout or a Preprod USDCx mint.
+
+`npm --prefix solver test` covers the Koios inline datum request, interest accrual during Aave top-up and restart while waiting for a delayed USDCx mint. Run `npm --prefix solver run test:bridge` separately to replay three public xReserve/Preprod transaction pairs with read-only RPC calls and verify the recipient's credit.
+
+`npm --prefix solver run test:fork` uses a local Anvil fork with chain ID 11155111 and validates an actual Aave borrow and ERC-20 payout. The integration test writes only to the local Anvil fork. Start Anvil in a separate terminal.
 
 ```sh
 anvil --fork-url https://ethereum-sepolia-rpc.publicnode.com --chain-id 11155111 --accounts 0 --port 18545 --host 127.0.0.1

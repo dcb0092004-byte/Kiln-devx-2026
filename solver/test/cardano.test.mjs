@@ -23,8 +23,11 @@ test("Cardano reads the canonical receipt and checks the live ledger separately"
     const path = new URL(endpoint).pathname.replace("/api/v1/", "");
     if (path === "tip") return Response.json([{ block_height: tip }]);
     if (path === "tx_info") {
-      assert.equal(JSON.parse(options.body)._scripts, true);
-      return Response.json([tx]);
+      const request = JSON.parse(options.body);
+      assert.equal(request._scripts, true);
+      const response = structuredClone(tx);
+      if (!request._bytecode) response.outputs[0].inline_datum.bytes = null;
+      return Response.json([response]);
     }
     if (path === "utxo_info") return Response.json([{ tx_hash: lock, tx_index: 0, is_spent: spent }]);
     assert.fail("Unexpected endpoint " + path);

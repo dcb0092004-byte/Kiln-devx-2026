@@ -3,10 +3,12 @@ import test from "node:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { AAVE_SEPOLIA_POOL, AAVE_SEPOLIA_WETH, CIRCLE_SEPOLIA_USDC, RISK_PARAMS, termsCommitment } from "@kiln/shared";
+import { encodeAbiParameters, toFunctionSelector } from "viem";
+import { AAVE_SEPOLIA_POOL, AAVE_SEPOLIA_USDC, AAVE_SEPOLIA_WETH, CIRCLE_SEPOLIA_USDC, DELIVERY_DELAYED_AFTER_MS,
+  RISK_PARAMS, termsCommitment } from "@kiln/shared";
 import { appFor, MOCK_FAILURE_NONCE, MOCK_SIMULATED_NONCE, toView } from "../dist/api.js";
 import { credentials, encodeRecipient } from "../dist/cardano.js";
-import { Outbox } from "../dist/evm.js";
+import { Evm, Outbox } from "../dist/evm.js";
 import { Pipeline } from "../dist/pipeline.js";
 import { Store } from "../dist/store.js";
 
@@ -21,6 +23,36 @@ const config = {
 function makeTerms(overrides = {}) {
   return { ...vector.terms, expiresAt: Date.now() + 600_000, ...overrides };
 }
+
+test("Aave top-up leaves room for debt accrued before the post-supply check", async t => {
+  const wethPrice = 400_000_000_000n;
+  let collateral = 181_818_184n;
+  let debt = 100_000_000n;
+  let available = 45_000_000n;
+  const accountData = toFunctionSelector("getUserAccountData(address)");
+  const assetPrice = toFunctionSelector("getAssetPrice(address)");
+  const reserveConfiguration = toFunctionSelector("getConfiguration(address)");
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    const { id, method, params: [{ data }] } = JSON.parse(options.body);
+    assert.equal(method, "eth_call");
+    const selector = data.slice(0, 10);
+    let values;
+    if (selector === accountData) values = [collateral, debt, available, 8250n, 8000n, 0n];
+    else if (selector === assetPrice) values = [data.endsWith(AAVE_SEPOLIA_USDC.slice(2).toLowerCase()) ? 100_000_000n : wethPrice];
+    else if (selector === reserveConfiguration) values = [(8250n << 16n) + 8000n];
+    else assert.fail("Unexpected Aave call " + selector);
+    const result = encodeAbiParameters(values.map(() => ({ type: "uint256" })), values);
+    return Response.json({ jsonrpc: "2.0", id, result });
+  });
+  const evm = new Evm("http://127.0.0.1:8545", "0x" + "22".repeat(32));
+  const amount = 25_000_000n;
+  const supply = await evm.collateralNeeded(amount, config.minHealthWad);
+  assert.ok(supply > 0n);
+  collateral += supply * wethPrice / 10n ** 18n;
+  debt += 1700n;
+  available = collateral * 8000n / 10000n - debt;
+  assert.equal(await evm.collateralNeeded(amount, config.minHealthWad), 0n);
+});
 const create = (app, terms, lockTxHash = hash) => app.request("/orders", {
   method: "POST", headers: { "content-type": "application/json", origin: "http://localhost:3000" },
   body: JSON.stringify({ terms, lockTxHash }),
@@ -188,13 +220,15 @@ test("check live collateral again before preparing a borrow", async t => {
   assert.deepEqual(evm.broadcasts, []);
 });
 
-test("P1 reserves gross Circle USDC and confirms a late mint without re-depositing", async t => {
-  const store = new Store(":memory:");
-  t.after(() => store.close());
+test("P1 reserves gross Circle USDC and confirms a late mint after a restart without re-depositing", async t => {
+  const folder = mkdtempSync(join(tmpdir(), "kiln-relaying-"));
+  const db = join(folder, "state.db");
+  let store = new Store(db);
+  t.after(() => { store.close(); rmSync(folder, { recursive: true, force: true }); });
   const terms = makeTerms();
   const evm = fakeChain();
   const cardano = fixture(terms);
-  const pipeline = new Pipeline(store, cardano, evm, config, id => assert.fail(id));
+  let pipeline = new Pipeline(store, cardano, evm, config, id => assert.fail(id));
   const app = appFor({ conf: config, store, ready: true });
   assert.equal((await create(app, terms)).status, 201);
   for (let i = 0; i < 10; ++i) await pipeline.tick();
@@ -202,23 +236,39 @@ test("P1 reserves gross Circle USDC and confirms a late mint without re-depositi
   assert.equal(waiting.phase, "relaying");
   assert.equal(waiting.depositLogIndex, 5);
   assert.deepEqual(evm.broadcasts, ["borrow", "deposit"]);
-  const delayed = toView(waiting, waiting.deliverySubmittedAt + 900_000, false).stages[2];
+  const delayStarts = waiting.deliverySubmittedAt + DELIVERY_DELAYED_AFTER_MS;
+  assert.equal(toView(waiting, delayStarts - 1, false).stages[2].error, undefined);
+
+  store.close();
+  store = new Store(db);
+  pipeline = new Pipeline(store, cardano, evm, config, id => assert.fail(id));
+  await pipeline.tick();
+  const delayed = toView(store.get(hash), delayStarts, false).stages[2];
   assert.equal(delayed.state, "submitted");
   assert.equal(delayed.error.code, "DELIVERY_DELAYED");
+  assert.equal(delayed.txHash, waiting.deliverHash);
   cardano.control({ minted: "ae".repeat(32) });
   await pipeline.tick();
-  const stage = toView(store.get(hash), Date.now(), false).stages[2];
+  const completed = store.get(hash);
+  assert.equal(completed.deliverHash, waiting.deliverHash);
+  const stage = toView(completed, delayStarts + 60_000, false).stages[2];
   assert.equal(stage.state, "confirmed");
   assert.equal(stage.txHash, "ae".repeat(32));
+  assert.equal(stage.error, undefined);
   assert.deepEqual(evm.broadcasts, ["borrow", "deposit"]);
 });
 
 test("read-only real mode and missing P1 fee cannot enqueue new orders", async t => {
   const store = new Store(":memory:");
   t.after(() => store.close());
-  assert.equal((await create(appFor({ conf: config, store, ready: false }), makeTerms())).status, 503);
-  assert.equal((await create(appFor({ conf: { ...config, bridgeFee: undefined }, store, ready: true }), makeTerms())).status, 503);
+  const readOnly = appFor({ conf: config, store, ready: false });
+  assert.deepEqual(await (await readOnly.request("/health")).json(), { ok: true, mock: false });
+  assert.equal((await create(readOnly, makeTerms())).status, 503);
+  const missingFee = appFor({ conf: { ...config, bridgeFee: undefined }, store, ready: true });
+  assert.equal((await create(missingFee, makeTerms())).status, 503);
   assert.deepEqual(store.all(), []);
+  const evmTerms = makeTerms({ receiveChain: "ethereum-sepolia", receiveAsset: "USDC", receiveAddress: key });
+  assert.equal((await create(missingFee, evmTerms)).status, 201);
 });
 
 test("a definitively unsent borrow releases its nonce after collateral is spent", async t => {
