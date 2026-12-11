@@ -1,0 +1,14 @@
+_install:
+    npm ci --no-fund --no-audit
+
+build: _install
+    npm run build
+
+test: _install
+    npm test
+
+dev: _install
+    npm run dev -- --hostname 127.0.0.1 --port 3016
+
+clean:
+    rm -rf .next node_modules
