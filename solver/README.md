@@ -15,9 +15,15 @@ Mock listens on `127.0.0.1:8787`. It uses the same five routes as real mode and 
 
 ## Run on the testnets
 
-Copy `.env.example` to `.env.local` inside `solver/`. Set `MOCK=0`, a Sepolia RPC, and the private key for a dedicated funded Sepolia Solver wallet. The Cardano lock and receipt policy come from `deployments/preprod.json` published by D5. The root `.env` provides the indexer connection. With blank local endpoints, Solver uses Demeter if configured, then uses Koios if no provider is configured. Koios Preprod supplies current UTxO and bridge evidence. The Solver process uses no Cardano signing key.
+Prepare the Cardano deployment and the Sepolia credentials before starting real mode.
+
+- **Cardano deployment**. daft publishes `deployments/preprod.json` with `network` set to `preprod` and the deployed `policyId` and `lockAddress`. Solver checks that the address payment credential matches the policy ID. Both fields are read directly from the deployment file.
+- **Sepolia signing**. Set `MOCK=0`, `SEPOLIA_RPC_URL` and `SOLVER_EVM_PRIVATE_KEY` in `solver/.env.local`. The RPC connects Solver to Sepolia. The private key signs the Aave and delivery transactions for the funded Solver test wallet.
+- **Cardano reads**. Solver reads `CARDANO_NETWORK` and `INDEXER_URL` from the root `.env`. When `INDEXER_URL` is blank, it uses Demeter if `DEMETER_API_KEY` is set, or Koios Preprod by default. Koios also supplies current UTxO and bridge evidence.
 
 ```sh
+cp -n solver/.env.example solver/.env.local
+# Fill in the Sepolia RPC URL and wallet key, then set MOCK=0.
 just solver
 ```
 
