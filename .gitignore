@@ -32,3 +32,6 @@ solver/data/
 frontend/.next/
 frontend/next-env.d.ts
 *.tsbuildinfo
+
+# A local devnet's deployment (reset with the devnet); public networks' files are committed.
+deployments/devnet.json
