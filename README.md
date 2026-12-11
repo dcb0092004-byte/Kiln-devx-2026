@@ -31,6 +31,8 @@ just clean    # Remove build artifacts
 
 ## Run the app
 
+The simulated demo is live at **https://kiln-devx-2026.vercel.app** (Solver: https://kiln-solver.onrender.com; the first visit after 15 idle minutes takes about a minute while the free Solver wakes up). To run it locally:
+
 ```bash
 just solver-mock    # the Solver API on :8787, orders advance on a timer (no keys)
 just frontend       # the web app on http://localhost:3000

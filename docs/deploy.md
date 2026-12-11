@@ -1,11 +1,27 @@
 # Deploying the demo on free plans
 
-The demo runs as two free services. Both deploy from this GitHub repository.
+The demo runs as two free services, each deployed from GitHub.
 
 | Part | Host | Plan | Config in the repo | Address |
 |---|---|---|---|---|
 | Solver, mock mode | Render web service | Free | `render.yaml` | `https://kiln-solver.onrender.com`, or the name Render assigns |
 | Frontend | Vercel | Hobby | `frontend/vercel.json` | `https://<project>.vercel.app` |
+
+## The live demo
+
+The simulated demo is deployed:
+
+| Part | Address | Where |
+|---|---|---|
+| Frontend | https://kiln-devx-2026.vercel.app | Vercel project `kiln-devx-2026` (team "Astrvo's projects") |
+| Solver, mock mode | https://kiln-solver.onrender.com | Render Blueprint `kiln`, service `kiln-solver` (Free, Singapore) |
+
+Both deploy from the fork [`Astrvo/Kiln-devx-2026`](https://github.com/Astrvo/Kiln-devx-2026), not from this repository. Render and Vercel install a GitHub app on the repository they deploy, and this repository's owner has not approved one. To put new work on the site after it lands on main here:
+
+1. Sync the fork: run `gh repo sync Astrvo/Kiln-devx-2026`, or click **Sync fork** on the fork's GitHub page. Vercel then redeploys the frontend on its own.
+2. Redeploy the Solver: in the Render dashboard, open **kiln-solver** and choose **Manual Deploy > Deploy latest commit**. The Blueprint was created from the fork's public URL, so Render does not deploy on push.
+
+To deploy from this repository directly, its owner approves the Render and Vercel GitHub apps. Then follow the steps below, and both services redeploy on every push to main.
 
 ## Limits to know first
 
@@ -37,7 +53,7 @@ The demo runs as two free services. Both deploy from this GitHub repository.
 - `NEXT_PUBLIC_*` values are fixed at build time. After changing one in Vercel, redeploy the frontend.
 - Check: open the site. The footer shows `solver: <the Render host>`. Click **Connect wallet > Try with a demo wallet**, then run the flow in `docs/demo.md`.
 
-Every push to the deployed branch redeploys both services. Vercel also builds a preview for every other branch and pull request.
+When the GitHub apps are installed on the repository you deploy, every push to the deployed branch redeploys both services, and Vercel also builds a preview for every other branch and pull request.
 
 ## Real chain (after D5)
 
