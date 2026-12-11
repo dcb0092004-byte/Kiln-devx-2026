@@ -9,7 +9,7 @@ against: if the code and the spec disagree, one of them is wrong.
 
 ## Conventions
 
-- One document per protocol or feature (e.g. `giftcard.md`). Add new ones next
+- One document per protocol or feature (e.g. `kiln.md`). Add new ones next
   to it and list them below.
 - Each document describes **actors**, **assets**, **validators** (parameters,
   datum, redeemer, and the rules they enforce), **transactions** (inputs,
@@ -21,7 +21,7 @@ against: if the code and the spec disagree, one of them is wrong.
 
 ## Documents
 
-- [`solver.md`](solver.md) defines the Solver service, its integration contracts,
-  and its testnet acceptance criteria.
-- [`giftcard.md`](giftcard.md): the gift-card example protocol shipped with the
-  generated project. Replace it with your own protocol's spec.
+- [`kiln.md`](kiln.md): the Kiln lock validator (receipt mint, Lock, Refund;
+  Close and Liquidate planned).
+
+- [Solver](solver.md) defines the Solver service, integration contracts, and testnet acceptance criteria.

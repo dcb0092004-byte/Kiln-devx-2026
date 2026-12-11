@@ -1,0 +1,26 @@
+# Shared contract (@kiln/shared): types, Solver HTTP API, error codes,
+# constants and the terms commitment.
+# Part of kiln
+#
+# frontend/, solver/ and off-chain/ depend on it as "@kiln/shared": "file:../shared",
+# which links this directory, so dist/ must be built before they compile.
+# Any change to src/ is a change to the team contract: get all three to agree.
+
+# Install dependencies only when node_modules is missing or package.json changed.
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+# Compile src/ to dist/ (JS + .d.ts).
+build: _install
+    @npm run --silent build
+
+test: _install
+    @npm run --silent test
+
+# Regenerate test-vectors.json with an independent BLAKE2b (Python hashlib).
+# Only after an agreed change to the commitment algorithm or to Terms.
+vectors:
+    python3 scripts/gen-test-vectors.py
+
+clean:
+    @rm -rf node_modules dist

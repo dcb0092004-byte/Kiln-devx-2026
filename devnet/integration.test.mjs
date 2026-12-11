@@ -124,7 +124,10 @@ async function main() {
     if (validators.length === 0) {
       fail("../blueprint/plutus.json has no validators.");
     }
-    pass(`Blueprint loaded: ${validators.length} validator(s) ready to deploy against the devnet.`);
+    if (!validators.some((v) => v.title === "kiln.kiln.spend")) {
+      fail("../blueprint/plutus.json has no kiln.kiln.spend validator. Rebuild on-chain.");
+    }
+    pass(`Blueprint loaded: ${validators.length} validator(s), including kiln, ready to deploy against the devnet.`);
   } else {
     skip("No ../blueprint/plutus.json yet — build the on-chain component to deploy against the devnet.");
   }

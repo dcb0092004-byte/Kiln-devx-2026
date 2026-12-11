@@ -15,6 +15,8 @@
 # Invoked via `sh scripts/devnet-test.sh` (no exec bit; see the interface
 # contract). Yaci DevKit supports Linux x64 and macOS arm64 (not Windows).
 set -eu
+# Paths below are relative to devnet/: run from there wherever it is called from.
+cd "$(dirname "$0")/.."
 
 API_URL="http://localhost:8080/api/v1/"
 LOG=".yaci-devnet.log"
@@ -32,6 +34,24 @@ if ! command -v yaci-devkit >/dev/null 2>&1; then
   echo "  Install it for the full integration test:"
   echo "  npm install -g @bloxbean/yaci-devkit"
   exec node integration.test.mjs
+fi
+
+# The devnet node's port. 3001 by default, which a Next.js dev server also
+# takes when 3000 is busy: set YACI_NODE_PORT to a free port then, e.g.
+#   YACI_NODE_PORT=3101 just test
+NODE_PORT="${YACI_NODE_PORT:-3001}"
+# Something answering on 127.0.0.1 means the port is taken. (Trying to listen
+# instead can succeed on IPv6 while another process holds the IPv4 port.)
+if ! node -e "
+const socket = require('node:net').connect({ host: '127.0.0.1', port: ${NODE_PORT} });
+socket.setTimeout(2000);
+socket.once('connect', () => { socket.destroy(); process.exit(1); });
+socket.once('timeout', () => { socket.destroy(); process.exit(1); });
+socket.once('error', () => process.exit(0));
+"; then
+  echo "✗ Port ${NODE_PORT} (the devnet node's) is already in use."
+  echo "  Stop what holds it, or pick a free port: YACI_NODE_PORT=3101 just test"
+  exit 1
 fi
 
 DEVNET_PID=""
@@ -114,10 +134,10 @@ echo "Starting ephemeral Yaci devnet (logs: $LOG) ..."
 # control does it elsewhere (macOS), but dash turns job control off when
 # there is no terminal, as in CI.
 if command -v setsid >/dev/null 2>&1; then
-  nohup setsid yaci-devkit up --enable-yaci-store >"$LOG" 2>&1 &
+  nohup setsid yaci-devkit up --enable-yaci-store --port "$NODE_PORT" >"$LOG" 2>&1 &
 else
   set -m 2>/dev/null
-  nohup yaci-devkit up --enable-yaci-store >"$LOG" 2>&1 &
+  nohup yaci-devkit up --enable-yaci-store --port "$NODE_PORT" >"$LOG" 2>&1 &
   set +m
 fi
 DEVNET_PID=$!

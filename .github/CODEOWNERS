@@ -1,0 +1,18 @@
+# Code owners: a PR touching these paths requests a review from the owner.
+# Last matching line wins.
+#
+# daft   = @Astrvo
+# martin = TODO: add martin's GitHub login, then uncomment the solver/ and shared/ lines
+# leo    = TODO: add leo's GitHub login, then uncomment the frontend/ line
+
+*                @Astrvo
+/on-chain/       @Astrvo
+/off-chain/      @Astrvo
+/devnet/         @Astrvo
+/blueprint/      @Astrvo
+/deployments/    @Astrvo
+/spec/           @Astrvo
+/shared/         @Astrvo
+# /shared/       @Astrvo @MARTIN_LOGIN
+# /solver/       @MARTIN_LOGIN
+# /frontend/     @LEO_LOGIN
