@@ -21,5 +21,7 @@ against: if the code and the spec disagree, one of them is wrong.
 
 ## Documents
 
+- [`kiln.md`](kiln.md): the Kiln lock validator (receipt mint, Lock, Refund;
+  Close and Liquidate planned).
 - [`giftcard.md`](giftcard.md): the gift-card example protocol shipped with the
-  generated project. Replace it with your own protocol's spec.
+  generated project. Removed together with the off-chain gift-card code (D4).
