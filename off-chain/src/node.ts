@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 import { config as loadDotenv } from "dotenv";
 import {
@@ -9,14 +10,15 @@ import {
   YaciProvider,
 } from "@meshsdk/core";
 
-import { GiftCardContract } from "./contract.js";
+import type { SettingsRef } from "./contract.js";
+import { KilnContract, type KilnDeployment, type KilnNetwork } from "./kiln.js";
 import { chainTime, ProtocolSettings, type SettingsDeployment } from "./settings.js";
 
 // Node-only helpers: reading configuration from the environment, persisting the
 // Settings deployment, and wiring up a provider + wallet. Importing this in a
 // browser bundle would pull in `node:fs` (via dotenv); frontends import the
-// package root ("." → ./contract + ./settings), which already carries the
-// bundled blueprint, and build their own BrowserWallet.
+// package root ("." -> ./kiln + ./contract + ./settings), which already carries
+// the bundled blueprint, and pass their own CIP-30 wallet API.
 
 const NETWORK_IDS = { preview: 0, preprod: 0, mainnet: 1 } as const;
 export type Network = keyof typeof NETWORK_IDS;
@@ -40,7 +42,7 @@ export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
   | { kind: "blockfrost"; url: string };
 
-export type GiftCardEnv = {
+export type KilnEnv = {
   network: Network;
   networkId: 0 | 1;
   provider: ProviderConfig;
@@ -48,7 +50,7 @@ export type GiftCardEnv = {
 };
 
 export type EnvResult =
-  | { ok: true; env: GiftCardEnv }
+  | { ok: true; env: KilnEnv }
   | { ok: false; missing: string[] };
 
 /**
@@ -126,7 +128,7 @@ export function createProvider(config: ProviderConfig): ChainProvider {
  * the latest block's time and slot.
  */
 export async function resolveNetwork(
-  env: GiftCardEnv,
+  env: KilnEnv,
   provider: ChainProvider,
 ): Promise<NetworkInput> {
   if (env.provider.kind !== "yaci") return env.network;
@@ -158,29 +160,73 @@ export async function resolveNetwork(
 }
 
 /**
- * Where the Settings deployment is persisted. It names public chain data (a
- * seed UTxO and a key hash), so committing it is safe; it is per network, and
- * a reset devnet needs a fresh `just settings-init`.
+ * A deployment, as kept in ../deployments/<network>.json and committed for
+ * public networks (it names only public chain data). `settings-init` writes
+ * the Settings part; `deploy` adds the Kiln part (min fee, refund delay,
+ * Solver key) and the derived policy id and lock address. The Solver and the
+ * frontend read the same file: it is a KilnDeployment plus extra fields.
+ * A local devnet's file (devnet.json) is gitignored: a reset devnet needs a
+ * fresh `settings-init` and `deploy`.
  */
-export const DEPLOYMENT_FILE = "settings.json";
+export type DeploymentFile = {
+  network: KilnNetwork;
+  settings: SettingsRef;
+  settingsDeployment: SettingsDeployment;
+  settingsTxHash?: string;
+  minFeeLovelace?: string;
+  minRefundDelayMs?: number;
+  solverPkh?: string;
+  policyId?: string;
+  lockAddress?: string;
+  /** The Solver's fee arrives here: the enterprise address of solverPkh. */
+  feeAddress?: string;
+  updatedAt?: string;
+};
 
-export function loadDeployment(path = DEPLOYMENT_FILE): SettingsDeployment | null {
-  if (!existsSync(path)) return null;
-  return JSON.parse(readFileSync(path, "utf-8")) as SettingsDeployment;
+/** Which deployment file the environment uses: "devnet" on a local devnet. */
+export function deploymentName(env: KilnEnv): KilnNetwork {
+  return env.provider.kind === "yaci" ? "devnet" : env.network;
 }
 
-export function saveDeployment(
-  deployment: SettingsDeployment,
-  path = DEPLOYMENT_FILE,
-): void {
-  writeFileSync(path, `${JSON.stringify(deployment, null, 2)}\n`);
+export function deploymentPath(name: KilnNetwork): string {
+  return `../deployments/${name}.json`;
+}
+
+export function loadDeploymentFile(name: KilnNetwork): DeploymentFile | null {
+  const path = deploymentPath(name);
+  if (!existsSync(path)) return null;
+  return JSON.parse(readFileSync(path, "utf-8")) as DeploymentFile;
+}
+
+export function saveDeploymentFile(file: DeploymentFile): string {
+  const path = deploymentPath(file.network);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify({ ...file, updatedAt: new Date().toISOString() }, null, 2)}\n`);
+  return path;
+}
+
+/** The KilnDeployment in a file, or an error naming the step that is missing. */
+export function requireKilnDeployment(file: DeploymentFile): KilnDeployment {
+  const { minFeeLovelace, minRefundDelayMs, solverPkh } = file;
+  if (minFeeLovelace === undefined || minRefundDelayMs === undefined || solverPkh === undefined) {
+    throw new Error(
+      `${deploymentPath(file.network)} has no Kiln parameters yet. Run: just deploy <solverPkh>`,
+    );
+  }
+  return {
+    network: file.network,
+    settings: file.settings,
+    minFeeLovelace,
+    minRefundDelayMs,
+    solverPkh,
+  };
 }
 
 /**
  * Wire up a provider (Yaci devnet or Demeter, per the environment) and a
  * mnemonic-backed MeshWallet. The wallet is initialized and ready to use.
  */
-export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
+export async function createWalletFromEnv(env: KilnEnv): Promise<{
   wallet: MeshWallet;
   provider: ChainProvider;
 }> {
@@ -200,32 +246,36 @@ export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
 }
 
 /**
- * Wire up the provider, the wallet, the Settings instance in `deployment`, and
- * a GiftCardContract gated by it. Backend convenience; a frontend constructs
- * ProtocolSettings / GiftCardContract directly with its own wallet.
+ * Wire up the provider, the wallet, the Settings instance and (once `deploy`
+ * has run) the KilnContract from a deployment file. Backend convenience; a
+ * frontend constructs KilnContract directly with its own wallet.
  */
-export async function createGiftCardContractFromEnv(options: {
-  env: GiftCardEnv;
-  deployment: SettingsDeployment;
+export async function createKilnFromEnv(options: {
+  env: KilnEnv;
+  file: DeploymentFile;
 }): Promise<{
-  contract: GiftCardContract;
+  contract: KilnContract | null;
   settings: ProtocolSettings;
   wallet: MeshWallet;
   provider: ChainProvider;
+  network: NetworkInput;
 }> {
-  const { env, deployment } = options;
+  const { env, file } = options;
   const { wallet, provider } = await createWalletFromEnv(env);
   const network = await resolveNetwork(env, provider);
 
-  const settings = new ProtocolSettings({ provider, wallet, network, deployment });
-  const contract = new GiftCardContract({
+  const settings = new ProtocolSettings({
     provider,
-    network,
     wallet,
-    settings: settings.ref,
+    network,
+    deployment: file.settingsDeployment,
   });
+  const contract =
+    file.solverPkh === undefined
+      ? null
+      : new KilnContract({ provider, network, wallet, deployment: requireKilnDeployment(file) });
 
-  return { contract, settings, wallet, provider };
+  return { contract, settings, wallet, provider, network };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));

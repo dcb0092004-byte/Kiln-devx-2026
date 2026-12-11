@@ -1,63 +1,119 @@
-import { getBundledValidators, hasBundledBlueprint } from "./contract.js";
 import {
-  createGiftCardContractFromEnv,
+  fromBaseUnits,
+  newNonce,
+  QUOTE_TTL_MS,
+  RECEIVE_ASSET_FOR,
+  RISK_PARAMS,
+  type ReceiveChain,
+  type Terms,
+  termsCommitment,
+  toBaseUnits,
+} from "@kiln/shared";
+
+import { hasBundledBlueprint } from "./contract.js";
+import {
+  DEFAULT_MIN_REFUND_DELAY_MS,
+  decodeLockDatum,
+  deriveKilnScripts,
+  earliestRefundAfter,
+  type KilnDeployment,
+  paymentKeyHashOf,
+} from "./kiln.js";
+import {
+  createKilnFromEnv,
   createWalletFromEnv,
-  DEPLOYMENT_FILE,
-  type GiftCardEnv,
-  loadDeployment,
+  type DeploymentFile,
+  deploymentName,
+  deploymentPath,
+  type KilnEnv,
+  loadDeploymentFile,
   loadEnv,
+  requireKilnDeployment,
   resolveNetwork,
-  saveDeployment,
+  saveDeploymentFile,
   topupOnDevnet,
   waitForTx,
   waitUntil,
 } from "./node.js";
-import { launchSettings } from "./settings.js";
+import { chainTime, launchSettings, settingsRefFor } from "./settings.js";
 
-// Runnable entry point for `just dev` / `npm start` and the Settings and gift
-// card commands. It submits real transactions when the blueprint is bundled and
-// the required environment variables are present, and degrades to guidance
-// otherwise. The blueprint is bundled from ../blueprint/plutus.json before this
-// runs (the npm "pre" hooks call scripts/bundle-blueprint.mjs).
+// Runnable entry point for `just dev` / `npm start` and the Kiln commands. It
+// submits real transactions when the blueprint is bundled and the environment
+// is set (see .env.example), and degrades to guidance otherwise. Where it
+// submits follows ../.env: a local devnet when INDEXER_URL is set, else
+// Demeter for CARDANO_NETWORK.
 //
-//   npm start                                 # status: blueprint + env + settings
+//   npx tsx src/cli.ts                         # status
 //   npx tsx src/cli.ts settings-init [delayMs] # launch the Settings instance
-//   npx tsx src/cli.ts pause | unpause         # propose + apply the pause flag
-//   npx tsx src/cli.ts create <name> <lovelace>
-//   npx tsx src/cli.ts redeem <createTxHash>
+//   npx tsx src/cli.ts deploy [solverPkh] [minFeeLovelace] [minRefundDelayMs]
+//   npx tsx src/cli.ts pause | unpause
+//   npx tsx src/cli.ts lock <collateralAda> <borrowUsdc> <receiveAddress>
+//   npx tsx src/cli.ts refund <lockTxHash>
+//   npx tsx src/cli.ts locks [all]
+
+const DEFAULT_MIN_FEE_LOVELACE = "1500000";
+const DEVNET_MIN_REFUND_DELAY_MS = 30_000;
+const DEVNET_QUOTE_TTL_MS = 60_000;
+const HASH_56 = /^[0-9a-f]{56}$/;
+
+function requireEnv(): KilnEnv {
+  if (!hasBundledBlueprint()) {
+    throw new Error("No blueprint bundled. Build on-chain first: just -f ../on-chain/Justfile build");
+  }
+  const env = loadEnv();
+  if (!env.ok) {
+    throw new Error(`Missing required configuration: ${env.missing.join(", ")}. See .env.example.`);
+  }
+  return env.env;
+}
+
+function requireFile(env: KilnEnv): DeploymentFile {
+  const name = deploymentName(env);
+  const file = loadDeploymentFile(name);
+  if (file === null) {
+    throw new Error(`No ${deploymentPath(name)} yet. Launch Settings first: just settings-init`);
+  }
+  return file;
+}
+
+async function connectKiln() {
+  const env = requireEnv();
+  const file = requireFile(env);
+  const kiln = await createKilnFromEnv({ env, file });
+  if (kiln.contract === null) requireKilnDeployment(file); // throws with guidance
+  return { ...kiln, contract: kiln.contract!, file, deployment: requireKilnDeployment(file) };
+}
 
 async function printStatus(): Promise<void> {
   if (!hasBundledBlueprint()) {
     console.log("No blueprint bundled.");
-    console.log(
-      "Build the on-chain component first:  just -f ../on-chain/Justfile build",
-    );
+    console.log("Build the on-chain component first:  just -f ../on-chain/Justfile build");
     return;
   }
-
-  const { giftCard, redeem } = getBundledValidators();
-  console.log("Bundled on-chain blueprint:");
-  console.log(`  gift_card (mint):  ${giftCard.length} hex chars`);
-  console.log(`  redeem    (spend): ${redeem.length} hex chars`);
-  console.log("");
-
+  console.log("Blueprint bundled (kiln validator).");
   const env = loadEnv();
   if (!env.ok) {
     console.log("To submit transactions, set the following (see .env.example):");
     for (const key of env.missing) console.log(`  - ${key}`);
     return;
   }
-
-  const deployment = loadDeployment();
-  if (deployment === null) {
-    console.log("Environment ready. No Settings instance yet; launch one with:");
-    console.log("  npx tsx src/cli.ts settings-init");
+  const name = deploymentName(env.env);
+  const file = loadDeploymentFile(name);
+  if (file === null) {
+    console.log(`Environment ready (${name}). No Settings instance yet: just settings-init`);
     return;
   }
-  const { settings } = await createGiftCardContractFromEnv({ env: env.env, deployment });
+  console.log(`Deployment: ${deploymentPath(name)}`);
+  if (file.lockAddress) {
+    console.log(`  lock address: ${file.lockAddress}`);
+    console.log(`  policy id:    ${file.policyId}`);
+  } else {
+    console.log("  Kiln parameters not set yet: just deploy <solverPkh>");
+  }
+  const { settings } = await createKilnFromEnv({ env: env.env, file });
   try {
     const state = await settings.read();
-    console.log(`Settings: pause_protocol = ${state.paused}`);
+    console.log(`  pause_protocol = ${state.paused}`);
     if (state.pending) {
       const at = new Date(state.pending.applyAfter).toISOString();
       console.log(`  pending: pause_protocol = ${state.pending.paused} (apply after ${at})`);
@@ -67,44 +123,14 @@ async function printStatus(): Promise<void> {
   }
 }
 
-function requireEnv(): GiftCardEnv {
-  if (!hasBundledBlueprint()) {
-    throw new Error(
-      "No blueprint bundled. Build on-chain first: " +
-        "just -f ../on-chain/Justfile build",
-    );
-  }
-  const env = loadEnv();
-  if (!env.ok) {
-    throw new Error(
-      `Missing required configuration: ${env.missing.join(", ")}. ` +
-        "See .env.example.",
-    );
-  }
-  return env.env;
-}
-
-async function connect() {
-  const env = requireEnv();
-  const deployment = loadDeployment();
-  if (deployment === null) {
-    throw new Error(
-      `No Settings instance (${DEPLOYMENT_FILE} missing). Launch one first: ` +
-        "npx tsx src/cli.ts settings-init",
-    );
-  }
-  return createGiftCardContractFromEnv({ env, deployment });
-}
-
 async function settingsInit(applyDelay: number): Promise<void> {
   const env = requireEnv();
   const { wallet, provider } = await createWalletFromEnv(env);
 
-  // On a local devnet, top the wallet up from the faucet so a fresh wallet has
-  // funds + collateral. Amount is in ADA. No-op (and not needed) on Blockfrost.
+  // On a local devnet, top the wallet up from the faucet (amount in ADA).
   const address = await wallet.getChangeAddress();
   if (await topupOnDevnet(provider, address, "10000")) {
-    console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
+    console.log(`Funded ${address.slice(0, 20)}... from the devnet faucet.`);
   }
 
   const { built, deployment } = await launchSettings({
@@ -117,15 +143,64 @@ async function settingsInit(applyDelay: number): Promise<void> {
   await built.submit();
   const { txHash } = built;
   await waitForTx(provider, txHash, address);
-  saveDeployment(deployment);
 
+  const path = saveDeploymentFile({
+    network: deploymentName(env),
+    settings: settingsRefFor(deployment, env.networkId),
+    settingsDeployment: deployment,
+    settingsTxHash: txHash,
+  });
   console.log("Settings launched with pause_protocol = false.");
   console.log(`  tx: ${txHash}`);
-  console.log(`  saved to ${DEPLOYMENT_FILE}; gift cards are bound to it.`);
+  console.log(`  saved to ${path}. Next: just deploy <solverPkh>`);
+}
+
+async function deploy(args: string[]): Promise<void> {
+  const env = requireEnv();
+  const file = requireFile(env);
+  const devnet = file.network === "devnet";
+
+  let solverPkh = args[0];
+  if (solverPkh === undefined) {
+    if (!devnet) throw new Error("usage: deploy <solverPkh> [minFeeLovelace] [minRefundDelayMs]");
+    // On a devnet, the CLI wallet plays the Solver too.
+    const { wallet } = await createWalletFromEnv(env);
+    solverPkh = paymentKeyHashOf(await wallet.getChangeAddress());
+  }
+  if (!HASH_56.test(solverPkh)) throw new Error("solverPkh must be 56 lowercase hex chars");
+  const minFeeLovelace = args[1] ?? DEFAULT_MIN_FEE_LOVELACE;
+  const minRefundDelayMs = Number(
+    args[2] ?? (devnet ? DEVNET_MIN_REFUND_DELAY_MS : DEFAULT_MIN_REFUND_DELAY_MS),
+  );
+  if (!/^[0-9]+$/.test(minFeeLovelace) || !Number.isSafeInteger(minRefundDelayMs)) {
+    throw new Error("minFeeLovelace and minRefundDelayMs must be whole numbers");
+  }
+
+  const deployment: KilnDeployment = {
+    network: file.network,
+    settings: file.settings,
+    minFeeLovelace,
+    minRefundDelayMs,
+    solverPkh,
+  };
+  // The address and policy id only depend on the network id, not the slot clock.
+  const { policyId, lockAddress, feeAddress } = deriveKilnScripts(
+    deployment,
+    file.network === "mainnet" ? "mainnet" : "preprod",
+  );
+  const path = saveDeploymentFile({ ...file, ...deployment, policyId, lockAddress, feeAddress });
+  console.log(`Kiln deployment written to ${path}`);
+  console.log(`  solver pkh:        ${solverPkh}`);
+  console.log(`  min fee:           ${minFeeLovelace} lovelace`);
+  console.log(`  min refund delay:  ${minRefundDelayMs} ms`);
+  console.log(`  policy id:         ${policyId}`);
+  console.log(`  lock address:      ${lockAddress}`);
+  console.log(`  fee address:       ${feeAddress}`);
 }
 
 async function setPaused(paused: boolean): Promise<void> {
-  const { settings, provider, wallet } = await connect();
+  const env = requireEnv();
+  const { settings, provider, wallet } = await createKilnFromEnv({ env, file: requireFile(env) });
   const address = await wallet.getChangeAddress();
 
   // The settings validator rejects a proposal that doesn't change the value.
@@ -143,62 +218,127 @@ async function setPaused(paused: boolean): Promise<void> {
     const proposal = await settings.proposePaused(paused);
     await proposal.built.sign();
     await proposal.built.submit();
-    const proposeTx = proposal.built.txHash;
     console.log(`Proposed pause_protocol = ${paused}.`);
-    console.log(`  tx: ${proposeTx}`);
-    await waitForTx(provider, proposeTx, address);
+    console.log(`  tx: ${proposal.built.txHash}`);
+    await waitForTx(provider, proposal.built.txHash, address);
     applyAfter = proposal.applyAfter;
   }
 
-  console.log(`Waiting until ${new Date(applyAfter).toISOString()} to apply it…`);
+  console.log(`Waiting until ${new Date(applyAfter).toISOString()} to apply it...`);
   await waitUntil(provider, applyAfter);
 
   const apply = await settings.apply();
   await apply.sign();
   await apply.submit();
-  const applyTx = apply.txHash;
-  await waitForTx(provider, applyTx, address);
+  await waitForTx(provider, apply.txHash, address);
   console.log(`Applied: pause_protocol = ${paused}.`);
-  console.log(`  tx: ${applyTx}`);
+  console.log(`  tx: ${apply.txHash}`);
 }
 
-async function create(tokenName: string, lovelace: string): Promise<void> {
-  const { contract, wallet, provider } = await connect();
-
-  const address = await wallet.getChangeAddress();
-  const topped = await topupOnDevnet(provider, address, "10000"); // 10,000 ADA
-  if (topped) console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
-
-  const built = await contract.createGiftCard(tokenName, { lovelace: BigInt(lovelace) });
-  await built.sign(); // the wallet signs
-  await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, address);
-
-  console.log(`Gift card "${tokenName}" created.`);
-  console.log(`  tx: ${txHash}`);
-  console.log("Redeem it with:");
-  console.log(`  npx tsx src/cli.ts redeem ${txHash}`);
+/** The origination fee in lovelace: 0.15% of the loan, $0.60 to $60, at `adaUsd`. */
+function originationFeeLovelace(borrowUsd: number, adaUsd: number, minFee: bigint): bigint {
+  const feeUsd = Math.min(
+    RISK_PARAMS.maxFeeUsd,
+    Math.max(RISK_PARAMS.minFeeUsd, borrowUsd * RISK_PARAMS.originationFeeRate),
+  );
+  const fee = BigInt(Math.ceil((feeUsd / adaUsd) * 1_000_000));
+  return fee > minFee ? fee : minFee;
 }
 
-async function redeem(createTxHash: string): Promise<void> {
-  const { contract, provider, wallet } = await connect();
-
-  const giftCardUtxo = await contract.getGiftCardUtxo(createTxHash);
-  if (giftCardUtxo === undefined) {
-    throw new Error(
-      `No gift-card UTxO (output with an inline datum) found in tx ${createTxHash}.`,
-    );
+async function lock(args: string[]): Promise<void> {
+  const [collateralAda, borrowUsdc, receiveAddress] = args;
+  if (receiveAddress === undefined) {
+    throw new Error("usage: lock <collateralAda> <borrowUsdc> <receiveAddress>");
+  }
+  const { contract, wallet, provider, file, deployment } = await connectKiln();
+  const owner = await wallet.getChangeAddress();
+  if (await topupOnDevnet(provider, owner, "10000")) {
+    console.log(`Funded ${owner.slice(0, 20)}... from the devnet faucet.`);
   }
 
-  const built = await contract.redeemGiftCard(giftCardUtxo);
+  const receiveChain: ReceiveChain = receiveAddress.startsWith("0x")
+    ? "ethereum-sepolia"
+    : "cardano-preprod";
+  const now = Date.now();
+  const terms: Terms = {
+    version: 1,
+    marketId: "aave-v3-sepolia-usdc",
+    borrowAsset: "USDC",
+    borrowAmount: toBaseUnits(borrowUsdc!),
+    collateralLovelace: toBaseUnits(collateralAda!),
+    receiveChain,
+    receiveAddress,
+    receiveAsset: RECEIVE_ASSET_FOR[receiveChain],
+    ownerAddress: owner,
+    expiresAt: now + (file.network === "devnet" ? DEVNET_QUOTE_TTL_MS : QUOTE_TTL_MS),
+    nonce: newNonce(),
+  };
+  const adaUsd = Number(process.env.ADA_USD_PRICE ?? "0.40");
+  const feeLovelace = originationFeeLovelace(
+    Number(borrowUsdc),
+    adaUsd,
+    BigInt(deployment.minFeeLovelace),
+  );
+  const refundAfterMs = earliestRefundAfter(deployment, terms, now);
+
+  const built = await contract.buildLock({ terms, feeLovelace, refundAfterMs, now });
   await built.sign();
   await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, await wallet.getChangeAddress());
+  await waitForTx(provider, built.txHash, owner);
 
-  console.log("Gift card redeemed; assets released to your wallet.");
-  console.log(`  tx: ${txHash}`);
+  console.log(`Locked ${collateralAda} ADA to borrow ${borrowUsdc} USDC.`);
+  console.log(`  tx:          ${built.txHash}`);
+  console.log(`  commitment:  ${termsCommitment(terms)}`);
+  console.log(`  fee:         ${fromBaseUnits(feeLovelace)} ADA to the Solver`);
+  console.log(`  refund from: ${new Date(refundAfterMs).toISOString()}`);
+  console.log("POST /orders body for the Solver:");
+  console.log(JSON.stringify({ terms, lockTxHash: built.txHash }));
+}
+
+async function refund(lockTxHash: string): Promise<void> {
+  const { contract, provider, wallet } = await connectKiln();
+  const lockUtxo = await contract.findLockByTx(lockTxHash);
+  if (lockUtxo === undefined) throw new Error(`No Kiln lock found in tx ${lockTxHash}.`);
+  const live = await contract.listLocks();
+  if (!live.some((u) => u.input.txHash === lockTxHash && u.input.outputIndex === lockUtxo.input.outputIndex)) {
+    throw new Error(`The lock from tx ${lockTxHash} was already spent.`);
+  }
+
+  const refundAfter = Number(decodeLockDatum(lockUtxo).refundAfter);
+  const waitMs = refundAfter - (await chainTime(provider));
+  if (waitMs > 15 * 60_000) {
+    throw new Error(`Refund opens at ${new Date(refundAfter).toISOString()}; try again then.`);
+  }
+  if (waitMs > 0) {
+    console.log(`Waiting until ${new Date(refundAfter).toISOString()} for the refund to open...`);
+    await waitUntil(provider, refundAfter);
+  }
+
+  const built = await contract.buildRefund(lockUtxo, { now: await chainTime(provider) });
+  await built.sign();
+  await built.submit();
+  await waitForTx(provider, built.txHash, await wallet.getChangeAddress());
+  console.log("Refunded: collateral returned to your wallet, receipt burned.");
+  console.log(`  tx: ${built.txHash}`);
+}
+
+async function listLocks(all: boolean): Promise<void> {
+  const { contract, wallet } = await connectKiln();
+  const owner = all ? undefined : paymentKeyHashOf(await wallet.getChangeAddress());
+  const locks = await contract.listLocks(owner);
+  if (locks.length === 0) {
+    console.log(all ? "No live locks." : "No live locks for this wallet.");
+    return;
+  }
+  for (const utxo of locks) {
+    const d = decodeLockDatum(utxo);
+    console.log(
+      `${utxo.input.txHash}#${utxo.input.outputIndex}  ` +
+        `${fromBaseUnits(d.collateral)} ADA -> ${fromBaseUnits(d.borrowAmount)} USDC  ` +
+        `refund from ${new Date(Number(d.refundAfter)).toISOString()}` +
+        (all ? `  owner ${d.owner}` : ""),
+    );
+  }
 }
 
 async function main(): Promise<void> {
@@ -211,34 +351,33 @@ async function main(): Promise<void> {
       break;
     case "settings-init": {
       const delay = Number(args[0] ?? "0");
-      if (!Number.isSafeInteger(delay) || delay < 0) {
-        throw new Error("usage: settings-init [applyDelayMs]");
-      }
+      if (!Number.isSafeInteger(delay) || delay < 0) throw new Error("usage: settings-init [applyDelayMs]");
       await settingsInit(delay);
       break;
     }
+    case "deploy":
+      await deploy(args);
+      break;
     case "pause":
       await setPaused(true);
       break;
     case "unpause":
       await setPaused(false);
       break;
-    case "create":
-      if (args.length < 2) {
-        throw new Error("usage: create <tokenName> <lovelace>");
-      }
-      await create(args[0]!, args[1]!);
+    case "lock":
+      await lock(args);
       break;
-    case "redeem":
-      if (args.length < 1) {
-        throw new Error("usage: redeem <createTxHash>");
-      }
-      await redeem(args[0]!);
+    case "refund":
+      if (args[0] === undefined) throw new Error("usage: refund <lockTxHash>");
+      await refund(args[0]);
+      break;
+    case "locks":
+      await listLocks(args[0] === "all");
       break;
     default:
       throw new Error(
         `Unknown command "${command}". ` +
-          "Use: status | settings-init | pause | unpause | create | redeem",
+          "Use: status | settings-init | deploy | pause | unpause | lock | refund | locks",
       );
   }
 }

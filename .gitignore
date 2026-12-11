@@ -32,3 +32,11 @@ solver/data/
 frontend/.next/
 frontend/next-env.d.ts
 *.tsbuildinfo
+
+# A local devnet's deployment (reset with the devnet); public networks' files are committed.
+deployments/devnet.json
+
+# Yaci DevKit runtime files (log, history), written where yaci-devkit runs
+devnet/.yaci-devnet.log
+devnet/logs/
+devnet/yaci-cli.history

@@ -68,7 +68,7 @@ The mint handler checks all of the following:
 4. `datum.terms_commitment` equals the minted token name.
 5. `datum.collateral > 0`, `datum.borrow_amount > 0`, and the output holds at least `datum.collateral` lovelace.
 6. `datum.owner` is among the transaction's required signers.
-7. `datum.fee >= min_fee`, and the outputs paid to `solver_pkh` (payment credential) add up to at least `datum.fee` lovelace.
+7. `datum.fee >= min_fee`, and the outputs paid to `solver_pkh` (payment credential) add up to at least `datum.fee` lovelace. Off-chain pays the fee to the enterprise address of `solver_pkh` (`KilnScripts.feeAddress`, `feeAddress` in the deployment file). A Solver wallet on a base address with the same key does not list those UTxOs, so the Solver reads its fees from that address.
 8. The validity range has a finite upper bound `U`, and `U + min_refund_delay <= datum.refund_after <= U + 7 days`.
 9. The Settings reference input is present and `pause_protocol` is `False`.
 
