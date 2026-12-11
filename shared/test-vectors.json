@@ -1,0 +1,59 @@
+{
+  "algorithm": "blake2b-256(canonical JSON, sorted keys)",
+  "vectors": [
+    {
+      "description": "25 USDC delivered as USDCx to the owner's own preprod base address",
+      "terms": {
+        "version": 1,
+        "marketId": "aave-v3-sepolia-usdc",
+        "borrowAsset": "USDC",
+        "borrowAmount": "25000000",
+        "collateralLovelace": "250000000",
+        "receiveChain": "cardano-preprod",
+        "receiveAddress": "addr_test1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8r9venks6t2ddkx6mn0wpchyum5w4m8w7re0fahclt707qqu4hp7l",
+        "receiveAsset": "USDCx",
+        "ownerAddress": "addr_test1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8r9venks6t2ddkx6mn0wpchyum5w4m8w7re0fahclt707qqu4hp7l",
+        "expiresAt": 1765400000000,
+        "nonce": "00112233445566778899aabbccddeeff"
+      },
+      "canonicalJson": "{\"borrowAmount\":\"25000000\",\"borrowAsset\":\"USDC\",\"collateralLovelace\":\"250000000\",\"expiresAt\":1765400000000,\"marketId\":\"aave-v3-sepolia-usdc\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"ownerAddress\":\"addr_test1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8r9venks6t2ddkx6mn0wpchyum5w4m8w7re0fahclt707qqu4hp7l\",\"receiveAddress\":\"addr_test1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8r9venks6t2ddkx6mn0wpchyum5w4m8w7re0fahclt707qqu4hp7l\",\"receiveAsset\":\"USDCx\",\"receiveChain\":\"cardano-preprod\",\"version\":1}",
+      "commitment": "c60552b50d993df77093b0c8c3137c9fad73267d7daa8d4f54cad42d3fc5e241"
+    },
+    {
+      "description": "100 USDC delivered as USDC to a Sepolia address",
+      "terms": {
+        "version": 1,
+        "marketId": "aave-v3-sepolia-usdc",
+        "borrowAsset": "USDC",
+        "borrowAmount": "100000000",
+        "collateralLovelace": "1000000000",
+        "receiveChain": "ethereum-sepolia",
+        "receiveAddress": "0x8ba1f109551bD432803012645Ac136ddd64DBA72",
+        "receiveAsset": "USDC",
+        "ownerAddress": "addr_test1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8r9venks6t2ddkx6mn0wpchyum5w4m8w7re0fahclt707qqu4hp7l",
+        "expiresAt": 1765400600000,
+        "nonce": "ffeeddccbbaa99887766554433221100"
+      },
+      "canonicalJson": "{\"borrowAmount\":\"100000000\",\"borrowAsset\":\"USDC\",\"collateralLovelace\":\"1000000000\",\"expiresAt\":1765400600000,\"marketId\":\"aave-v3-sepolia-usdc\",\"nonce\":\"ffeeddccbbaa99887766554433221100\",\"ownerAddress\":\"addr_test1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8r9venks6t2ddkx6mn0wpchyum5w4m8w7re0fahclt707qqu4hp7l\",\"receiveAddress\":\"0x8ba1f109551bD432803012645Ac136ddd64DBA72\",\"receiveAsset\":\"USDC\",\"receiveChain\":\"ethereum-sepolia\",\"version\":1}",
+      "commitment": "4b0446aa62cc22cde13326884ff5e1f99d4b330600adbd5e709d037652fbabda"
+    },
+    {
+      "description": "Large amounts (100,000 USDC) from an enterprise address",
+      "terms": {
+        "version": 1,
+        "marketId": "aave-v3-sepolia-usdc",
+        "borrowAsset": "USDC",
+        "borrowAmount": "100000000000",
+        "collateralLovelace": "1000000000000",
+        "receiveChain": "cardano-preprod",
+        "receiveAddress": "addr_test1vz46h2at4w46h2at4w46h2at4w46h2at4w46h2at4w46h2cw5nyuy",
+        "receiveAsset": "USDCx",
+        "ownerAddress": "addr_test1vz46h2at4w46h2at4w46h2at4w46h2at4w46h2at4w46h2cw5nyuy",
+        "expiresAt": 1893456000000,
+        "nonce": "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+      },
+      "canonicalJson": "{\"borrowAmount\":\"100000000000\",\"borrowAsset\":\"USDC\",\"collateralLovelace\":\"1000000000000\",\"expiresAt\":1893456000000,\"marketId\":\"aave-v3-sepolia-usdc\",\"nonce\":\"0f1e2d3c4b5a69788796a5b4c3d2e1f0\",\"ownerAddress\":\"addr_test1vz46h2at4w46h2at4w46h2at4w46h2at4w46h2at4w46h2cw5nyuy\",\"receiveAddress\":\"addr_test1vz46h2at4w46h2at4w46h2at4w46h2at4w46h2at4w46h2cw5nyuy\",\"receiveAsset\":\"USDCx\",\"receiveChain\":\"cardano-preprod\",\"version\":1}",
+      "commitment": "604b12b9522b8849d6e4d487686ef5f54069fbe12cdb2fbd95e5e7606bd98e69"
+    }
+  ]
+}
