@@ -10,6 +10,15 @@
 default:
     @just --list
 
+# --- Shared contract (@kiln/shared) ---
+build-shared:
+    @echo '{{BOLD + CYAN}}▶ shared · building · TypeScript{{NORMAL}}'
+    @just -f shared/Justfile build
+
+test-shared:
+    @echo '{{BOLD + CYAN}}▶ shared · testing · TypeScript{{NORMAL}}'
+    @just -f shared/Justfile test
+
 # --- On-chain (Aiken) ---
 build-on-chain:
     @echo '{{BOLD + CYAN}}▶ on-chain · building · Aiken{{NORMAL}}'
@@ -34,16 +43,17 @@ test-integration:
     @just -f devnet/Justfile test
 
 # --- Aggregate tasks ---
-build: build-on-chain build-off-chain
+build: build-shared build-on-chain build-off-chain
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
-# Build the blueprint first (consumers read ../blueprint/plutus.json), then run
+# Build shared and the blueprint first (consumers read ../blueprint/plutus.json), then run
 # each component's tests in role order. A fullstack `protocol` component is the
 # blueprint producer, so it builds and tests first.
-test: build-on-chain test-on-chain test-off-chain test-integration
+test: build-shared test-shared build-on-chain test-on-chain test-off-chain test-integration
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
 clean:
+    just -f shared/Justfile clean
     just -f on-chain/Justfile clean
     just -f off-chain/Justfile clean
     just -f devnet/Justfile clean
