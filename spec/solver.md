@@ -14,7 +14,7 @@ Solver 由 Martin 负责。用户在 Kiln 前端使用 Cardano 钱包签署锁�
 |---|---|
 | Martin → daft | 在 D5 部署前提供 Solver 的 28 字节 Cardano 支付公钥哈希 `solver_pkh`。 |
 | daft → Martin | D2 提供 `@kiln/shared` 的类型、路由、错误码和条款哈希向量。D4 提供锁仓读取和 Datum 解码的接口约定。D5 提供 `deployments/preprod.json`，包含 `network`、`lockAddress`、`policyId`、Settings 引用，以及一笔可查的锁仓交易。 |
-| Martin → leo | 提供 Mock 服务及同一套真实模式 HTTP 契约。默认端口 `8787`，允许 `http://localhost:3000` 跨域访问。 |
+| Martin → leo | 提供 Mock 服务及同一套真实模式 HTTP 契约。默认端口 `8787`，默认只监听 `127.0.0.1` 并允许 `http://localhost:3000` 跨域访问；部署时用 `HOST` 和 `CORS_ORIGINS` 改为对外监听并加入站点域名。 |
 | leo → Martin | 前端用同一份 `Terms` 构建锁仓和登记订单。用户签名并提交后，前端发送 `{ terms, lockTxHash }`。重试复用原请求，随后按 `orderId` 查询进度。 |
 
 共享类型和哈希算法以 D2 为准。链上脚本 ABI 和脚本字节以 `blueprint/plutus.json` 为准，部署地址和 policy 取 D5 公开产物，连接取根 `.env` 的标准变量。本地端点为空时使用已配置的 Preprod provider。Solver 的链读适配器封装 D4 的读取约定，通过公开接口与产物集成，避免跨组件源码导入。Mock 在缺少 blueprint、Preprod 部署或链上密钥时仍可启动。真实路径所需依赖缺失时，服务应明确报告不可用，并禁止该路径发出交易。

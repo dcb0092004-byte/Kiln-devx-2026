@@ -33,8 +33,8 @@ const store = new Store(conf.mock ? ":memory:" : conf.dbPath);
 const pipeline = conf.mock ? undefined : setupReal(conf, store);
 if (!conf.mock && !pipeline) console.warn("Solver read-only. Configure Sepolia credentials and deployments/preprod.json.");
 const app = appFor({ conf, store, ready: Boolean(pipeline) });
-const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: conf.PORT }, ({ port }) =>
-  console.log(`Kiln Solver listening on http://127.0.0.1:${port} (${conf.mock ? "mock" : "real"})`));
+const server = serve({ fetch: app.fetch, hostname: conf.HOST, port: conf.PORT }, ({ port }) =>
+  console.log(`Kiln Solver listening on http://${conf.HOST}:${port} (${conf.mock ? "mock" : "real"})`));
 
 let closing = false;
 let timer: NodeJS.Timeout | undefined;

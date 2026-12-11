@@ -2,7 +2,7 @@ import { config as dotenv } from "dotenv";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { RISK_PARAMS, SOLVER_DEFAULT_PORT, type SolverConfig } from "@kiln/shared";
+import { FRONTEND_DEV_ORIGIN, RISK_PARAMS, SOLVER_DEFAULT_PORT, type SolverConfig } from "@kiln/shared";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const market = "aave-v3-sepolia-usdc";
@@ -12,6 +12,10 @@ const decimal = z.string().regex(/^\d+(\.\d{1,6})?$/);
 const envSchema = z.object({
   MOCK: z.enum(["0", "1"]).default("0"),
   PORT: z.coerce.number().int().min(0).max(65535).default(SOLVER_DEFAULT_PORT),
+  // A host such as Render needs 0.0.0.0; locally the Solver stays on loopback.
+  HOST: z.string().trim().min(1).default("127.0.0.1"),
+  // Comma-separated browser origins; "*" stands for one DNS label (https://kiln-*.vercel.app).
+  CORS_ORIGINS: optional,
   ADA_USD_PRICE: decimal.refine(value => Number(value) > 0 && Number(value) <= 1_000_000).default("0.40"),
   MAX_BORROW_USDC: decimal.refine(value => Number(value) > 0 && Number(value) <= 1_000_000).default("100"),
   MIN_HEALTH_FACTOR: decimal.refine(value => Number(value) >= RISK_PARAMS.minSolverHealthFactor && Number(value) <= 100).default("1.5"),
@@ -47,6 +51,7 @@ export function loadConfig() {
     maxBorrowBase: units(env.MAX_BORROW_USDC), minHealthWad: units(env.MIN_HEALTH_FACTOR) * 1_000_000_000_000n,
     bridgeFee: env.XRESERVE_FEE_USDC === undefined ? undefined : units(env.XRESERVE_FEE_USDC),
     dbPath: resolve(root, env.SOLVER_DB_PATH ?? "solver/data/kiln.db"),
+    corsOrigins: env.CORS_ORIGINS?.split(",").map(origin => origin.trim()).filter(Boolean) ?? [FRONTEND_DEV_ORIGIN],
   };
 }
 export type Config = ReturnType<typeof loadConfig>;
