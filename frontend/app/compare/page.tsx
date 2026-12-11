@@ -111,6 +111,7 @@ export default function ComparePage() {
                         type="radio"
                         name="market"
                         className="h-4 w-4 accent-[var(--color-ember)]"
+                        aria-label={`${m.protocol} ${m.asset}, ${m.chain}`}
                         disabled={!selectable}
                         checked={active}
                         onChange={() => update({ selectedMarketId: m.id, marketApr: m.borrowApr })}

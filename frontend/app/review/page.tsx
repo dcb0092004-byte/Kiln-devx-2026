@@ -89,6 +89,8 @@ export default function ReviewPage() {
       setPhase("posting");
       const { orderId } = await solver.createOrder({ terms, lockTxHash: txHash });
       update({ terms });
+      setPhase("idle");
+      setConfirmOpen(false);
       router.push(`/progress/${orderId}`);
     } catch (err) {
       setError(toKilnError(err));

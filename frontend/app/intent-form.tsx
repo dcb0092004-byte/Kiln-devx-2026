@@ -90,7 +90,7 @@ export function IntentForm() {
             {TERMS.map((term) => (
               <label
                 key={term}
-                className={`cursor-pointer rounded-xl border px-3 py-2.5 text-center text-sm font-semibold transition ${
+                className={`cursor-pointer rounded-xl border px-2 py-2.5 text-center text-xs font-semibold transition sm:text-sm ${
                   flow.termPreference === term ? "border-ink bg-ink text-paper" : "border-line bg-paper hover:border-ink"
                 }`}
               >
@@ -110,7 +110,7 @@ export function IntentForm() {
 
         <div className="rounded-xl border border-dashed border-ember/40 bg-ember-soft/40 p-4">
           <p className={label}>{t("intent.collateral")}</p>
-          <p className="figure mt-1 font-display text-4xl text-clay">
+          <p className="figure mt-1 whitespace-nowrap font-display text-3xl text-clay sm:text-4xl">
             {collateral === null ? "—" : formatAda(collateral, 0)}
           </p>
           <p className="mt-1 text-xs text-ink-soft">

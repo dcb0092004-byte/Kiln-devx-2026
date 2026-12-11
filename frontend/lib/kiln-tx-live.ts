@@ -1,6 +1,7 @@
-import { BlockfrostProvider } from "@meshsdk/core";
 import { KilnError, type Terms } from "@kiln/shared";
+// BlockfrostProvider from kiln-off-chain: the same MeshJS copy as KilnContract.
 import {
+  BlockfrostProvider,
   decodeSettings,
   earliestRefundAfter,
   findSettingsUtxo,

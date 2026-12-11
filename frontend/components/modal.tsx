@@ -2,7 +2,12 @@
 
 import { type ReactNode, useEffect, useRef } from "react";
 
-/** A dialog on the native <dialog> element: focus trap, Escape to close. */
+/**
+ * A dialog on the native <dialog> element: focus trap, Escape to close.
+ * With Cache Components, a page the user left stays mounted but hidden; its
+ * effects are cleaned up, so the cleanup closes the dialog, which would
+ * otherwise stay modal and make the next page unclickable.
+ */
 export function Modal({
   open,
   onClose,
@@ -20,6 +25,9 @@ export function Modal({
     if (!d) return;
     if (open && !d.open) d.showModal?.();
     if (!open && d.open) d.close?.();
+    return () => {
+      if (d.open) d.close?.();
+    };
   }, [open]);
   return (
     <dialog
