@@ -9,3 +9,10 @@
 export * from "./kiln.js";
 export * from "./contract.js";
 export * from "./settings.js";
+
+// The MeshJS classes a consumer needs next to KilnContract, from this
+// package's own copy of @meshsdk/core. A package that links kiln-off-chain
+// (file:) and installs its own copy would otherwise hold two: a provider or
+// wallet from the other copy does not see this one's UTxO cache cleared after
+// a submit, and the next build selects inputs that were just spent.
+export { BlockfrostProvider, MeshWallet, YaciProvider } from "@meshsdk/core";
