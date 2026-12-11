@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
 import Database from "better-sqlite3";
-import { createPublicClient, createWalletClient, encodeFunctionData, http, keccak256, parseAbi,
+import { createPublicClient, createWalletClient, encodeFunctionData, http, isAddress, keccak256, parseAbi,
   parseEventLogs, parseEther, toHex, zeroHash } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
@@ -55,7 +55,8 @@ const bridge = parseAbi([
 ]);
 
 const account = privateKeyToAccount(generatePrivateKey());
-const recipient = privateKeyToAccount(generatePrivateKey()).address;
+const recipient = process.argv[2] ?? privateKeyToAccount(generatePrivateKey()).address;
+assert.ok(isAddress(recipient));
 const wallet = createWalletClient({ chain: foundry, account, transport: http(rpc.href, { timeout: 45_000 }) });
 const read = (address, abi, functionName, args = []) => client.readContract({ address, abi, functionName, args });
 const balance = (token, who = account.address) => read(token, erc20, "balanceOf", [who]);
@@ -122,7 +123,8 @@ try {
   await write(weth, erc20, "approve", [pool, collateral]);
   const supply = await write(pool, aave, "supply", [weth, collateral, account.address, 0]);
   const [value, existingDebt, available, threshold] = await read(pool, aave, "getUserAccountData", [account.address]);
-  const amount = 25_000_000n;
+  const amount = BigInt(process.argv[3] ?? "25000000");
+  assert.ok(amount > 0n);
   const price = await read(oracle, aaveOracle, "getAssetPrice", [aaveUsdc]);
   const usdBase = amount * price / 1_000_000n;
   assert.ok(usdBase <= available);
@@ -166,7 +168,7 @@ try {
   assert.equal(await balance(circleUsdc), 0n);
   console.log({ forkBlock: block, supply: supply.transactionHash, borrow: borrow.transactionHash,
     transfer: delivery.transactionHash, deposit: deposit.transactionHash,
-    solverHealthFactor: Number(accountAfter[5]) / 1e18, recipientNetAaveUsdc: Number(amount) / 1e6 });
+    solverHealthFactor: Number(accountAfter[5]) / 1e18, recipient, recipientNetAaveUsdc: Number(amount) / 1e6 });
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

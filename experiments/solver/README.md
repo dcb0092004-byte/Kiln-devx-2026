@@ -6,9 +6,10 @@
 
 | 实验 | 结果 |
 |---|---|
-| HTTP 与订单登记 | Hono 在真实 loopback socket 运行。覆盖五个路由、CORS、`201 → 200`、固定三阶段、超 LTV、错误回包和 owner 仓位查询。验证 D2 条款哈希向量及 P1 延迟后仍可确认。SQLite 测试验证先登记错条款不会占住有效锁仓。 |
+| HTTP 与订单登记 | Hono 在真实 loopback socket 运行。在缺少 blueprint 和链凭证时仍覆盖五个路由、CORS、`201 → 200`、固定三阶段、超 LTV、错误回包和 owner 仓位查询。验证 D2 条款哈希向量及 P1 延迟后仍可确认。SQLite 测试验证先登记错条款不会占住有效锁仓。 |
 | Cardano 锁仓和 Refund | Yaci DevKit `0.12.0` 上用 D4 真实构建、签名、提交 Settings、250 tADA Lock 和 Refund。校验改变收款地址会拒绝原收据，退款后的历史输出依然可查，未花费集合移除该输出。 |
 | Aave 与 EVM 交付 | Anvil `1.7.1` fork Sepolia 区块 `12313565`，使用链上部署的 Aave 合约。供应 `0.05 WETH`，借出并实际转给另一个测试账户 `25 Aave USDC`。借后 Solver 健康因子 `6.6`。 |
+| P0 联合实验 | 一次运行从真实 Yaci Lock 读取并验证 `250 tADA` 和条款承诺，把锁仓中承诺的金额与收款地址传给 Sepolia fork。对应账户收到 `25 Aave USDC`，Solver 借后健康因子约 `6.6`。 |
 | 广播恢复 | 子进程分别在转账签名落库后广播前、借款广播后落确认状态前、xReserve 回执已确认落状态前收到 `SIGKILL`。每次重启两次，以同一签名及预计算哈希恢复。验证借款及 EVM 收款余额正确，存款只出现一个匹配事件。 |
 | xReserve 源链 | 同一 fork 上真实执行 Circle USDC `approve` 及域 `10004` 的 `depositToRemote`。核对事件域、token、收款凭证、hookData 和数量，确认 Aave USDC 在该域没有映射。 |
 | xReserve 目标链 | 在公开测试网上复核两笔同地址同金额的 Deposit。逐笔用 Sepolia 事件的交易哈希和 log index 计算 nonce，找到 Circle attestation，再按完整 payload 对上 Preprod 的授权铸币见证。两笔交易分别存入 15 USDC，用户各净收 10 USDCx，耗时 1183 秒和 1194 秒。 |
@@ -18,7 +19,7 @@
 | [交易 log 40](https://sepolia.etherscan.io/tx/0x7c0f784ccb99478d3bf366a37c578b69be8f9bb1a756daf8eb5e9e1c86177fe0) | [Preprod 交易](https://preprod.cardanoscan.io/transaction/01e0e83b00f9454bdf5ccb3eb27df87f18b2df18337cec296ef6656f43ff1943) | 15 USDC / 10 USDCx |
 | [交易 log 342](https://sepolia.etherscan.io/tx/0x11cd7e5b0c60e6571a7a21b8b74280d3c57aca35cef9d52a43b7b83ade9110bf) | [Preprod 交易](https://preprod.cardanoscan.io/transaction/46998a9b03618d0abfe46afaf584f2aadd0fd5a3149bff83486c97a4c35f1609) | 15 USDC / 10 USDCx |
 
-本地 Cardano 交易哈希为 `dbba8230ad21526df5756dfeea3f981134b48cea83d88f17631bb7a0a060174e#0`（Lock）和 `72507320908571f53ee328966dabf86975a9f48a1cba478c8b40b42add2f6b03`（Refund）。本地 fork 的借款和转账哈希为 `0x89a8f6ac250dc7ad544ae547e21bedcecf5dedec99dc1a51e0f14e8404a32f2c` 和 `0x92f16df8867648c22ff1d20efde452ebc2deb1a11e95b83407e9bbe501a4c444`。这些哈希来自各自的本地链。
+本地 Cardano 交易哈希为 `dbba8230ad21526df5756dfeea3f981134b48cea83d88f17631bb7a0a060174e#0`（Lock）和 `72507320908571f53ee328966dabf86975a9f48a1cba478c8b40b42add2f6b03`（Refund）。本地 fork 的借款和转账哈希为 `0x89a8f6ac250dc7ad544ae547e21bedcecf5dedec99dc1a51e0f14e8404a32f2c` 和 `0x92f16df8867648c22ff1d20efde452ebc2deb1a11e95b83407e9bbe501a4c444`。联合实验的 Lock、Borrow、Transfer 哈希依次为 `0d483fa255e103bce37e0341282db0d7ee080c075fa4ac06542a93dd4f33780f#0`、`0x1fc8f6bdb5eba6f4bf9e0d4a03f414922d4a41156bec7276062cefd4a27669a0`、`0x4b5a6f702e5d7b8413c9cfa8ad57907f6216243c1cf0bc0c6f48b233c52a4ed9`。这些哈希来自各自的本地链。
 
 ## 对实现的约束
 
@@ -50,6 +51,8 @@ D4_CHECKOUT=/path/to/built-d4 npm run fork
 ```sh
 yaci-devkit up --enable-yaci-store
 D4_CHECKOUT=/path/to/built-d4 npm run cardano
+# 同时运行上述 Anvil 和 Yaci 时可执行联合实验
+D4_CHECKOUT=/path/to/built-d4 npm run local-p0
 ```
 
 [Circle xReserve API](https://developers.circle.com/openapi/xreserve.yaml) · [Circle DepositIntent 参考](https://developers.circle.com/xreserve/concepts/technical-guide) · [deposit nonce 参考实现](https://github.com/digital-asset/xreserve-deposits/tree/main/deposit-intent-hash)

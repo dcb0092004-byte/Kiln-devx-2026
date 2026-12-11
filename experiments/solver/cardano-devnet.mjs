@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { once } from "node:events";
+import { spawn } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { setTimeout } from "node:timers/promises";
 import { checkout, shared } from "./shared.mjs";
 import { checkLock } from "./cardano.mjs";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 
 const api = new URL(process.env.INDEXER_URL ?? "http://127.0.0.1:8080/api/v1/");
 const admin = new URL(process.env.YACI_ADMIN_URL ?? "http://127.0.0.1:10000");
@@ -54,9 +57,10 @@ const deployment = { network: "devnet", settings: settingsRefFor(initial.deploym
   minRefundDelayMs: 30_000, solverPkh: paymentKeyHashOf(solver.address) };
 const kiln = new KilnContract({ provider, network, wallet: user.wallet, deployment });
 const now = Date.now();
+const recipient = privateKeyToAccount(generatePrivateKey()).address;
 const terms = {
   version: 1, marketId: "aave-v3-sepolia-usdc", borrowAsset: "USDC", borrowAmount: "25000000",
-  collateralLovelace: "250000000", receiveChain: "ethereum-sepolia", receiveAddress: "0x" + "ba".repeat(20),
+  collateralLovelace: "250000000", receiveChain: "ethereum-sepolia", receiveAddress: recipient,
   receiveAsset: "USDC", ownerAddress: user.address, expiresAt: now + 60_000, nonce: shared.newNonce(),
 };
 const refundAt = earliestRefundAfter(deployment, terms, now);
@@ -77,11 +81,19 @@ assert.equal(checkLock({ ...check, liveRef: byRef(await kiln.listLocks(datum.own
 const tampered = { ...terms, receiveAddress: "0x" + "cd".repeat(20) };
 assert.equal(checkLock({ ...check, terms: tampered, commitment: shared.termsCommitment(tampered),
   liveRef: lock.input }), "COMMITMENT_MISMATCH");
-await assert.rejects(kiln.buildRefund(lock), /Refund opens/);
-await waitUntil(provider, refundAt);
-const refundTx = await submit(await kiln.buildRefund(lock, { now: refundAt }));
-await waitForTx(provider, refundTx, user.address);
-await poll(() => kiln.listLocks(datum.owner), locks => !byRef(locks), "Refunded lock must leave the live set");
-assert.ok(await kiln.findLockByTx(lockTx), "The historical lock must still exist after refund");
-assert.equal(checkLock({ ...check, liveRef: byRef(await kiln.listLocks(datum.owner)) }), "LOCK_UNAVAILABLE");
-console.log({ settingsTx, lockTx, refundTx, outputIndex: lock.input.outputIndex, lockAddress: script.lockAddress });
+if (process.argv.includes("--with-fork")) {
+  const runner = fileURLToPath(new URL("./sepolia-fork.mjs", import.meta.url));
+  const child = spawn(process.execPath, [runner, terms.receiveAddress, terms.borrowAmount], { stdio: "inherit" });
+  const [code] = await once(child, "exit");
+  assert.equal(code, 0, "Aave fork must deliver to the recipient committed in the live Cardano lock");
+  console.log({ lockTx, outputIndex: lock.input.outputIndex, termsCommitment: check.commitment, recipient });
+} else {
+  await assert.rejects(kiln.buildRefund(lock), /Refund opens/);
+  await waitUntil(provider, refundAt);
+  const refundTx = await submit(await kiln.buildRefund(lock, { now: refundAt }));
+  await waitForTx(provider, refundTx, user.address);
+  await poll(() => kiln.listLocks(datum.owner), locks => !byRef(locks), "Refunded lock must leave the live set");
+  assert.ok(await kiln.findLockByTx(lockTx), "The historical lock must still exist after refund");
+  assert.equal(checkLock({ ...check, liveRef: byRef(await kiln.listLocks(datum.owner)) }), "LOCK_UNAVAILABLE");
+  console.log({ settingsTx, lockTx, refundTx, outputIndex: lock.input.outputIndex, lockAddress: script.lockAddress });
+}

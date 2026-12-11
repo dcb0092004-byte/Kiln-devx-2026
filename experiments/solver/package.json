@@ -5,7 +5,8 @@
     "test": "node --test *.test.mjs",
     "fork": "node sepolia-fork.mjs",
     "cardano": "node cardano-devnet.mjs",
-    "bridge-history": "node bridge-history.mjs"
+    "bridge-history": "node bridge-history.mjs",
+    "local-p0": "node cardano-devnet.mjs --with-fork"
   },
   "type": "module",
   "private": true,
