@@ -85,14 +85,14 @@ export function ProgressView() {
   return (
     <div className="stagger">
       <Steps current="progress" />
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="page-heading">
         <h1 className={h1}>{t("progress.title")}</h1>
         <p className="font-mono text-xs text-ink-soft" title={orderId}>
           {t("progress.order")} {shortAddress(orderId, 10)}
         </p>
       </div>
 
-      {notFound && <p className="tile mt-8 p-6 text-ink-soft">{t("progress.notFound", { id: shortAddress(orderId, 8) })}</p>}
+      {notFound && <p className="tile mt-section p-6 text-ink-soft">{t("progress.notFound", { id: shortAddress(orderId, 8) })}</p>}
       {error && !notFound && (
         <div className="mt-6">
           <ErrorNotice error={error} />
@@ -100,17 +100,16 @@ export function ProgressView() {
       )}
 
       {order && (
-        <ol className="relative mt-8 lg:mt-4 lg:space-y-3 compact:mt-2 compact:space-y-2 space-y-4">
-          <span className="absolute bottom-8 left-[27px] top-8 w-px bg-line" aria-hidden />
+        <ol className="mt-section space-y-inset">
           {order.stages.map((s) => (
             <StageRow key={s.name} stage={s} now={now} />
           ))}
         </ol>
       )}
-      {!order && !error && <div className="tile mt-8 h-72 animate-pulse" />}
+      {!order && !error && <div className="tile mt-section h-72 animate-pulse" />}
 
       {done && (
-        <div className="tile mt-8 lg:mt-4 lg:py-4 compact:mt-2 compact:py-2 flex flex-wrap items-center justify-between gap-4 p-6">
+        <div className="tile mt-section flex flex-wrap items-center justify-between gap-4 px-panel py-group">
           <div>
             <p className="font-display text-2xl font-normal text-ink">{t("progress.done")}</p>
             {order && <p className="text-sm text-ink-soft">
@@ -149,10 +148,10 @@ function StageRow({ stage, now }: { stage: Stage; now?: number }) {
   } as const;
   const waiting = stage.state === "submitted";
   return (
-    <li className="tile relative flex gap-5 p-5 sm:p-6 lg:py-4 compact:py-2.5">
+    <li className="tile relative flex gap-4 px-panel py-group">
       <span className={`relative z-10 mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${DOT[stage.state]}`}>
-        {stage.state === "confirmed" && <span className="text-[11px] font-medium text-paper">✓</span>}
-        {stage.state === "failed" && <span className="text-[11px] font-medium text-paper">!</span>}
+        {stage.state === "confirmed" && <span className="text-xs font-medium text-paper">✓</span>}
+        {stage.state === "failed" && <span className="text-xs font-medium text-paper">!</span>}
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-3">

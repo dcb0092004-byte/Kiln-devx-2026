@@ -10,8 +10,8 @@ export function HealthGauge({ hf, label }: { hf: number; label: string }) {
   return (
     <div>
       <div className="flex items-baseline justify-between">
-        <span className="text-xs font-medium text-ink-soft">{label}</span>
-        <span className={`figure text-3xl font-normal ${band === "danger" ? "text-danger" : band === "warning" ? "text-cinnabar" : "text-cobalt"}`}>
+        <span className="text-caption font-medium text-ink-soft">{label}</span>
+        <span className={`figure text-2xl font-normal ${band === "danger" ? "text-danger" : band === "warning" ? "text-cinnabar" : "text-cobalt"}`}>
           {Number.isFinite(hf) ? hf.toFixed(digits) : "∞"}
         </span>
       </div>
@@ -30,7 +30,7 @@ export function HealthGauge({ hf, label }: { hf: number; label: string }) {
           style={{ left: `${pos}%` }}
         />
       </div>
-      <div className="figure relative mt-2 flex justify-between text-[10px] text-ink-soft">
+      <div className="figure relative mt-2 flex justify-between text-xs text-ink-soft">
         <span>0</span>
         <span className="absolute -translate-x-1/2" style={{ left: `${100 / MAX}%` }}>1.0</span>
         <span className="ml-auto">{MAX}+</span>

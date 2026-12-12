@@ -139,7 +139,7 @@ export default function ReviewPage() {
   return (
     <div className="stagger">
       <Steps current="review" />
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="page-heading">
         <h1 className={h1}>{t("review.title")}</h1>
         <button type="button" className={btnGhost} onClick={() => router.push("/risk")}>
           ← {t("common.back")}
@@ -147,11 +147,11 @@ export default function ReviewPage() {
       </div>
       {stale && !flow.pending &&
         <button type="button" className={btnGhost} onClick={() => router.push("/")}>{t("plan.refresh")} →</button>}
-      <div className="mt-8 lg:mt-4 compact:mt-2 grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
-        <section className="tile space-y-6 lg:space-y-3 compact:space-y-2 p-6 sm:p-8 lg:p-5 compact:py-3">
+      <div className="mt-section grid gap-gutter lg:grid-cols-[1.1fr_0.9fr]">
+        <section className="tile space-y-group p-panel">
           <div>
             <p className={label}>{t("review.receive")}</p>
-            <p className="mt-2 lg:mt-1 font-display text-xl">{t(chain === "cardano-preprod" ? "review.receiveCardano" : "review.receiveSepolia")}</p>
+            <p className="mt-1 font-display text-xl">{t(chain === "cardano-preprod" ? "review.receiveCardano" : "review.receiveSepolia")}</p>
           </div>
 
           <div>
@@ -160,7 +160,7 @@ export default function ReviewPage() {
             </label>
             <input
               id="address"
-              className={`${input} mt-2 lg:mt-1 lg:py-2 compact:py-1.5 font-mono text-sm`}
+              className={`${input} mt-1 font-mono text-sm`}
               spellCheck={false}
               autoComplete="off"
               placeholder={chain === "cardano-preprod" ? "addr_test1…" : "0x…"}
@@ -169,7 +169,7 @@ export default function ReviewPage() {
               onChange={(e) => update({ receiveAddress: e.target.value.trim() })}
               aria-invalid={addressError !== null}
             />
-            <p id="address-help" className={`mt-2 lg:mt-1 text-sm ${addressError ? "text-danger" : "text-ink-soft"}`}>
+            <p id="address-help" className={`mt-1 text-caption ${addressError ? "text-danger" : "text-ink-soft"}`}>
               {addressError
                 ? t(addressError)
                 : chain === "cardano-preprod" && !typed && owner
@@ -178,10 +178,10 @@ export default function ReviewPage() {
             </p>
           </div>
 
-          {protection && <section className="rounded-xl border border-cobalt/30 bg-cobalt-soft/50 p-4 lg:py-3 compact:py-2">
+          {protection && <section className="rounded-xl border border-cobalt/30 bg-cobalt-soft/50 px-4 py-inset">
             <h2 className={label}>{strategy && t(`plan.${strategy.id}`)} · {t("protect.title")}</h2>
             {terms}
-            <label className="mt-3 lg:mt-2 flex items-center gap-2 font-semibold">
+            <label className="mt-inset flex items-center gap-2 text-sm font-semibold">
               <input id="protect" type="checkbox" className="size-5 accent-[var(--color-cobalt)]" disabled={!!flow.pending}
                 checked={protect} onChange={e => setProtect(e.target.checked)} />
               {t("protect.enable")}
@@ -196,10 +196,10 @@ export default function ReviewPage() {
           )}
         </section>
 
-        <section className="tile flex flex-col p-6 sm:p-8 lg:p-5 compact:py-3">
-          <dl className="divide-y divide-line">
+        <section className="tile flex flex-col p-panel">
+          <dl className="grid gap-2">
             {rows.map(([k, v]) => (
-              <div key={k} className="flex items-baseline justify-between gap-4 py-3 lg:py-1.5 compact:py-1">
+              <div key={k} className="flex items-baseline justify-between gap-4 text-sm">
                 <dt className="text-sm text-ink-soft">{k}</dt>
                 <dd className="figure text-right">{v}</dd>
               </div>
@@ -208,8 +208,8 @@ export default function ReviewPage() {
           {funding}
           {USE_TX_STUB && (
             <>
-              <p className={`${badge("cobalt")} mt-4 lg:mt-3 compact:mt-2 self-start`}>{t("review.stub")}</p>
-              <label className="mt-3 lg:mt-2 compact:mt-1 flex cursor-pointer items-center gap-2 text-sm text-ink-soft">
+              <p className={`${badge("cobalt")} mt-group self-start`}>{t("review.stub")}</p>
+              <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm text-ink-soft">
                 <input
                   type="checkbox"
                   className="h-4 w-4 accent-[var(--color-cobalt)]"
@@ -220,7 +220,7 @@ export default function ReviewPage() {
               </label>
             </>
           )}
-          <div className="mt-auto pt-6 lg:pt-2 compact:pt-1">
+          <div className="mt-auto pt-group">
             {error && !confirmOpen && <ErrorNotice error={error} />}
             {flow.pending && <div className="space-y-2">
               <p>{t("protect.retry")}</p>
@@ -228,7 +228,7 @@ export default function ReviewPage() {
             </div>}
             <button
               type="button"
-              className={`${btnPrimary} mt-4 lg:mt-1 w-full py-3.5 lg:py-2.5 text-base`}
+              className={`${btnPrimary} w-full`}
               disabled={!ready}
               onClick={() => {
                 setChecked(false);
@@ -244,19 +244,19 @@ export default function ReviewPage() {
 
       <Modal open={confirmOpen} onClose={() => phase === "idle" && setConfirmOpen(false)} title={t("review.modal.title")}>
         <p className={label}>{t("review.modal.asset")}</p>
-        <p className="mt-1 font-display text-4xl lg:text-3xl text-ink">
+        <p className="figure mt-1 text-3xl text-ink">
           {formatUsd(borrow).replace("$", "")} {asset}
         </p>
         <p className="text-sm text-ink-soft">
           {t(chain === "cardano-preprod" ? "review.receiveCardano" : "review.receiveSepolia")}
         </p>
-        <p className={`${label} mt-5 lg:mt-2`}>{t("review.address")}</p>
-        <p className="mt-1 break-all rounded-xl border border-line bg-bone p-3 font-mono text-base leading-relaxed lg:p-2 lg:text-sm lg:leading-normal">
+        <p className={`${label} mt-group`}>{t("review.address")}</p>
+        <p className="mt-1 break-all rounded-xl border border-line bg-bone p-inset font-mono text-sm">
           {address}
         </p>
         {funding}
         {terms}
-        <label className="mt-5 lg:mt-3 flex cursor-pointer items-center gap-3 font-semibold">
+        <label className="mt-group flex cursor-pointer items-center gap-3 font-semibold">
           <input
             type="checkbox"
             className="h-5 w-5 shrink-0 accent-[var(--color-cobalt)]"
@@ -271,7 +271,7 @@ export default function ReviewPage() {
             <ErrorNotice error={error} />
           </div>
         )}
-        <div className="mt-6 lg:mt-3 flex flex-wrap justify-end gap-2">
+        <div className="mt-group flex flex-wrap justify-end gap-2">
           <button type="button" className={btnGhost} onClick={() => setConfirmOpen(false)} disabled={phase !== "idle"}>
             {t("review.modal.cancel")}
           </button>

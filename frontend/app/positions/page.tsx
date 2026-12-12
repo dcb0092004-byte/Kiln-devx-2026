@@ -52,28 +52,28 @@ export default function PositionsPage() {
 
   return (
     <div className="stagger">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="page-heading">
         <h1 className={h1}>{t("positions.title")}</h1>
         {owner && <p className="font-mono text-xs text-ink-soft">{shortAddress(owner, 10)}</p>}
       </div>
 
       {!owner && (
-        <div className="tile mt-8 flex flex-col items-center gap-4 p-10 text-center">
+        <div className="tile mt-section flex flex-col items-center gap-4 p-10 text-center">
           <p className="text-ink-soft">{t("positions.connect")}</p>
           <ConnectWallet />
         </div>
       )}
 
       {owner && error && (
-        <div className="mt-8">
+        <div className="mt-section">
           <ErrorNotice error={error} onRetry={() => setAttempt((n) => n + 1)} />
         </div>
       )}
 
-      {owner && !error && positions === undefined && <div className="tile mt-8 h-56 animate-pulse" />}
+      {owner && !error && positions === undefined && <div className="tile mt-section h-56 animate-pulse" />}
 
       {owner && positions?.length === 0 && (
-        <div className="tile mt-8 flex flex-col items-center gap-4 p-10 text-center">
+        <div className="tile mt-section flex flex-col items-center gap-4 p-10 text-center">
           <p className="font-display text-2xl">{t("positions.empty")}</p>
           <Link href="/" className={btnPrimary}>
             {t("positions.borrowCta")} →
@@ -85,9 +85,9 @@ export default function PositionsPage() {
         <p className="mt-6 text-sm text-ink-soft">{t("positions.sample")}</p>
       )}
 
-      <div className="mt-8 grid gap-5 md:grid-cols-2">
+      <div className="mt-section grid gap-gutter md:grid-cols-2">
         {positions?.map((p) => (
-          <article key={p.orderId} className="tile flex flex-col gap-5 p-6">
+          <article key={p.orderId} className="tile flex flex-col gap-group p-panel">
             <div className="flex items-center justify-between gap-3">
               <span className="font-mono text-xs text-ink-soft" title={p.orderId}>
                 {shortAddress(p.orderId, 8)}

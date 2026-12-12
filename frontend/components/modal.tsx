@@ -38,9 +38,9 @@ export function Modal({
       className="m-auto w-[min(92vw,34rem)] lg:w-[38rem] rounded-2xl border border-line bg-paper p-0 text-ink backdrop:bg-black/60"
     >
       {open && (
-        <div className="p-6 sm:p-8 lg:p-5 compact:py-3">
+        <div className="p-panel">
           <h2 className="font-display text-2xl">{title}</h2>
-          <div className="mt-5 lg:mt-2">{children}</div>
+          <div className="mt-group">{children}</div>
         </div>
       )}
     </dialog>

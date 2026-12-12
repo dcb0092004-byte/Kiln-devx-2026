@@ -1,6 +1,8 @@
 # Kiln frontend (leo)
 
-Next.js 16 (App Router, Cache Components), Tailwind CSS 4 and vitest. The six pages of the borrow flow: Intent (`/`), Compare, Risk, Review, Progress (`/progress/[orderId]`) and Positions.
+Next.js 16 (App Router, Cache Components), Tailwind CSS 4 and vitest. The borrow flow goes from Amount (`/`) through Strategy, Market, Risk, Review and Progress (`/progress/[orderId]`). Positions is a separate view.
+
+See [Porcelain UI guidelines](UI.md) for spacing, type, component roles and responsive checks.
 
 ## Run it
 

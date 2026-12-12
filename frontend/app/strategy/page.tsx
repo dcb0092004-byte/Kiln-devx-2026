@@ -28,7 +28,7 @@ export default function StrategyPage() {
     const reason = blocked ?? (bridge && !cap ? "intent.bridgeOff" :
       bridge && error === "intent.err.max" ? "intent.bridgeLimit" : error ?? "plan.refresh");
     return <div className="space-y-5">
-      <Steps current="strategy" className="mb-5 sm:mb-8" />
+      <Steps current="strategy" />
       <p role="status">{t(reason, { max: cap })}</p>
       {blocked === "wallet.needed" && <ConnectWallet />}
       <Link href="/" className={btnGhost}>← {t("plan.edit")}</Link>
@@ -36,7 +36,7 @@ export default function StrategyPage() {
   }
 
   return <div className="stagger">
-    <Steps current="strategy" className="mb-5 sm:mb-8" />
+    <Steps current="strategy" />
     <Strategies quote={quote} options={options}
       choose={id => {
         update({ savedQuote: id ? undefined : quote, quote: id ? { ...quote, selected: id } : undefined, mode: id ? "protected" : "standard",

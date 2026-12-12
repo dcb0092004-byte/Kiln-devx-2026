@@ -1,11 +1,32 @@
 @import "tailwindcss";
 
-/* Preserve touch spacing on mobile. Short desktop windows use tighter gutters. */
-@custom-variant compact (@media (width >= 64rem) and (height <= 47rem));
-
 /* Kiln: porcelain field #182a46, pale glaze text. Cinnabar stays pale on dark pages.
    The amount card is a light surface and does not use these tokens for its text. */
 @theme {
+  /* Layout roles use the Tailwind 4px scale. See UI.md for the spacing table. */
+  --spacing-bar: 1rem;
+  --spacing-section: 1.5rem;
+  --spacing-panel: 1.5rem;
+  --spacing-group: 1rem;
+  --spacing-inset: 0.75rem;
+  --spacing-gutter: 1.5rem;
+  --spacing-control: 2.5rem;
+
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.25rem;
+  --text-page: 2.25rem;
+  --text-page--line-height: 1.15;
+  --text-hero: 3.25rem;
+  --text-hero--line-height: 1.08;
+
+  --color-muted: #acbfd9;
+  --color-action: #1d4e89;
+  --color-glaze: #fbfcfe;
+  --color-glaze-ink: #172033;
+  --color-glaze-soft: #566074;
+  --color-glaze-line: #dfe5ee;
+  --color-glaze-track: #eaf0f7;
+  --color-glaze-danger: #a12f1c;
   --color-bone: #182a46;
   --color-paper: #243e62;
   --color-ink: #f5f7fb;
@@ -33,6 +54,51 @@
       opacity: 1;
       transform: none;
     }
+  }
+}
+
+@media (width >= 64rem) and (height <= 47rem) {
+  :root {
+    --spacing-bar: 0.75rem;
+    --spacing-section: 1rem;
+    --spacing-panel: 1rem;
+    --spacing-group: 0.75rem;
+    --spacing-inset: 0.5rem;
+    --spacing-gutter: 1rem;
+    --text-page: 2rem;
+    --text-hero: 2.75rem;
+  }
+}
+
+/* Give navigation and section boundaries the first available space. */
+@media (width >= 64rem) and (43rem <= height <= 47rem) {
+  :root {
+    --spacing-bar: 1rem;
+    --spacing-section: 1.25rem;
+    --spacing-panel: 1.25rem;
+    --spacing-gutter: 1.25rem;
+  }
+}
+
+@media (width < 64rem) {
+  :root {
+    --spacing-section: 1.25rem;
+    --spacing-panel: 1rem;
+    --spacing-gutter: 1rem;
+    --spacing-control: 2.75rem;
+    --text-page: 1.875rem;
+    --text-hero: 2.25rem;
+  }
+}
+
+@media (width >= 64rem) and (height >= 54rem) {
+  :root {
+    --spacing-section: 2rem;
+    --spacing-group: 1.25rem;
+    --spacing-inset: 1rem;
+    --spacing-panel: 1.75rem;
+    --text-page: 2.5rem;
+    --text-hero: 3.5rem;
   }
 }
 
@@ -72,8 +138,47 @@ body {
 @layer components {
   .tile {
     background: var(--color-paper);
-    border: 1px solid var(--color-line);
-    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--color-line) 55%, transparent);
+    border-radius: 16px;
+  }
+  .shell {
+    @apply relative z-10 mx-auto w-full max-w-[1160px] px-4 sm:px-6;
+  }
+  .page-heading {
+    @apply flex flex-wrap items-center justify-between gap-2;
+  }
+  .page-actions {
+    @apply mt-section flex items-center justify-between gap-3;
+  }
+  .header-control {
+    @apply inline-flex min-h-10 items-center justify-center rounded-full border border-ink/25 px-3 text-sm font-medium text-ink transition hover:border-ink sm:px-4;
+  }
+  .step {
+    @apply flex items-center;
+  }
+  .step + .step {
+    @apply md:grow;
+  }
+  .step + .step::before {
+    content: "";
+    @apply mx-3 hidden h-px flex-1 bg-ink/20 md:block lg:mx-5;
+  }
+  .step[data-state="done"]::before,
+  .step[data-state="now"]::before {
+    @apply bg-cobalt/60;
+  }
+  .step-index {
+    @apply grid size-6 place-items-center rounded-full border border-ink/30 text-xs font-semibold;
+  }
+  .step[data-state="now"] .step-index {
+    @apply border-ink bg-ink text-bone ring-4 ring-ink/10;
+  }
+  .step[data-state="done"] .step-index {
+    @apply border-cobalt/40 bg-cobalt/10 text-cobalt;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-cobalt);
+    outline-offset: 4px;
   }
   button:enabled {
     cursor: pointer;

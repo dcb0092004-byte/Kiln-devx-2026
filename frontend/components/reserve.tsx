@@ -17,7 +17,7 @@ export function FundingBreakdown({ collateral, reserve, fee, balance }: {
     [t("protect.total"), ada(total)],
     ...(balance == null ? [] : [[t("protect.remainder"), ada(balance - total)]]),
   ];
-  return <dl className="mt-3 grid gap-2 border-t border-line/60 pt-3 text-sm compact:mt-2 compact:gap-1 compact:pt-2">
+  return <dl className="mt-group grid gap-2 border-t border-ink/15 pt-group text-sm">
     {split.map(([k, v]) => <div key={k} className={`flex flex-wrap justify-between gap-x-2 ${k === t("protect.total") ? "font-semibold text-cobalt" : ""}`}>
       <dt>{k}</dt><dd className="figure">{v}</dd>
     </div>)}
@@ -31,7 +31,7 @@ export function ReserveTerms({ amount, collateral, borrow, stressPrice }: Pick<P
   return <div className="mt-2 grid gap-1 text-sm">
     <p className="text-cobalt">{t("protect.project", { price: String(stressPrice), before: (collateral * stressPrice * RISK_PARAMS.liquidationThreshold / borrow).toFixed(3),
       after: ((collateral + Number(amount) / 1e6) * stressPrice * RISK_PARAMS.liquidationThreshold / borrow).toFixed(2) })}</p>
-    <p className="text-xs leading-relaxed lg:leading-normal text-ink-soft">{t("protect.note")} {t("protect.expires", {
+    <p className="text-caption text-ink-soft">{t("protect.note")} {t("protect.expires", {
       minutes: Math.round((QUOTE_TTL_MS + (bundledDeployment?.minRefundDelayMs ?? 0)) / 60000) })}</p>
   </div>;
 }

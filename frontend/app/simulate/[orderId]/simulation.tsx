@@ -24,8 +24,8 @@ export function Simulation() {
       <Link className="font-semibold hover:text-cobalt" href="/positions">← {t("positions.title")}</Link>
       <span className="figure text-xs">{t("progress.order")} {shortAddress(orderId, 8)}</span>
     </div>
-    <h1 className={`${h1} mt-7`}>{t("drop.title")}</h1>
-    <p className="mt-3 text-ink-soft">{t("drop.intro")}</p>
+    <h1 className={`${h1} mt-section`}>{t("drop.title")}</h1>
+    <p className="mt-2 text-sm text-ink-soft">{t("drop.intro")}</p>
     {/^[a-f0-9]{64}$/.test(orderId)
       ? <LiveOrder key={orderId} id={orderId} />
       : <p role="alert" className="tile mt-6 p-6">{t("drop.invalid")}</p>}
@@ -101,9 +101,9 @@ function Scenario({ order, demo, offline, refresh }: {
   }
 
   return <>
-    <div className="mt-7 grid items-start gap-5 lg:grid-cols-[1.45fr_1fr]">
+    <div className="mt-section grid items-start gap-gutter lg:grid-cols-[1.45fr_1fr]">
       <Preview key={state} demo={demo} loan={loan} collateral={order.terms.collateralLovelace} />
-      <section className="tile space-y-5 p-5 sm:p-6">
+      <section className="tile space-y-group p-panel">
         <div className="flex flex-wrap items-center gap-2">
           <span className={badge(finished ? "cobalt" : "muted")}>{t("drop.chain")}</span>
           <span className="figure text-sm">{fromBaseUnits(order.terms.borrowAmount)} USDC</span>
@@ -167,7 +167,7 @@ function Preview({ demo, loan, collateral }: { demo: PriceDrop; loan: number; co
   ] as const;
   const selected = stages[step];
   const hf = healthFactor(selected.amount, selected.price, loan);
-  return <section className="tile space-y-6 p-5 sm:p-6">
+  return <section className="tile space-y-group p-panel">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className={badge("muted")}>{t("drop.simulated")}</span>
       <button className={btnGhost} type="button" onClick={() => { setStep(0); setPlay(x => x + 1); }}>

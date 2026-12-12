@@ -34,7 +34,7 @@ export function ConnectWallet({ compact = false, block = false }: { compact?: bo
           onClick={() => setOpen(true)}
           className={
             compact
-              ? "inline-flex items-center gap-1.5 sm:gap-2.5 rounded-full border border-[rgb(245_247_251/0.22)] bg-[#31557c] py-1.5 pl-2 pr-2 text-[13px]"
+              ? "header-control gap-2 bg-[#31557c] px-2 text-caption sm:px-3"
               : "flex items-center gap-2 rounded-full border border-line bg-paper py-2 pl-2 pr-3 text-sm hover:border-ink"
           }
           title={c.address}
@@ -42,23 +42,23 @@ export function ConnectWallet({ compact = false, block = false }: { compact?: bo
           {compact ? (
             <span
               aria-hidden
-              className="box-border h-[26px] w-[26px] shrink-0 rounded-full border-2 border-[#182a46] bg-[conic-gradient(from_200deg,#f5f7fb,#7ea3d1,#1d4e89,#f5f7fb)]"
+              className="box-border size-6 shrink-0 rounded-full border-2 border-[#182a46] bg-[conic-gradient(from_200deg,#f5f7fb,#7ea3d1,#1d4e89,#f5f7fb)]"
             />
           ) : c.icon ? (
             // eslint-disable-next-line @next/next/no-img-element -- a wallet's data: URI icon
             <img src={c.icon} alt="" className="h-5 w-5 rounded" />
           ) : (
-            <span className="grid h-5 w-5 place-items-center rounded bg-ink text-[10px] font-medium text-paper">D</span>
+            <span className="grid h-5 w-5 place-items-center rounded bg-ink text-xs font-medium text-paper">D</span>
           )}
-          <span className={compact ? "font-mono text-xs sm:text-[13px] tracking-[0.02em] text-[#f5f7fb]" : "font-mono text-xs"}>
+          <span className={compact ? "font-mono text-xs sm:text-caption text-ink" : "font-mono text-xs"}>
             {shortAddress(c.address, compact ? 5 : 6)}
           </span>
           {compact && balance !== undefined && (
-            <span className="hidden rounded-full bg-[rgb(24_42_70/0.55)] md:inline px-2.5 py-1 font-semibold tabular-nums text-[#f5f7fb]">
+            <span className="hidden rounded-full bg-[rgb(24_42_70/0.55)] md:inline px-2 py-1 font-semibold tabular-nums text-[#f5f7fb]">
               {balance}
             </span>
           )}
-          {c.demo && <span className={compact ? "pr-1 text-[11px] font-medium text-[#d5e0ee]" : badge("muted")}>demo</span>}
+          {c.demo && <span className={compact ? "text-xs font-medium text-ink-soft" : badge("muted")}>demo</span>}
         </button>
         <Modal open={open} onClose={() => setOpen(false)} title={c.name}>
           <p className="break-all font-mono text-xs text-ink-soft">{c.address}</p>
@@ -97,9 +97,9 @@ export function ConnectWallet({ compact = false, block = false }: { compact?: bo
         type="button"
         className={
           compact
-            ? "inline-flex min-h-10 items-center justify-center rounded-full border border-[rgb(245_247_251/0.35)] bg-transparent px-3 py-2 sm:px-[18px] text-sm font-medium text-[#f5f7fb] transition hover:border-[#f5f7fb] disabled:cursor-not-allowed disabled:opacity-60"
+            ? "header-control disabled:cursor-not-allowed disabled:opacity-60"
             : block
-              ? "w-full rounded-full bg-[#1d4e89] py-3 font-semibold text-white hover:bg-[#163c68] disabled:opacity-60"
+              ? "min-h-11 w-full rounded-full bg-action px-3 text-sm font-semibold text-white hover:bg-[#163c68] disabled:opacity-60"
               : btnPrimary
         }
         onClick={() => setOpen(true)}

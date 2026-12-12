@@ -15,28 +15,35 @@ import { btnPrimary } from "@/lib/ui";
 import { useWallet } from "@/lib/wallet";
 
 const how = [
-  ["intent.how.plan", "agent.note"],
-  ["intent.how.lock", "intent.source"],
-  ["intent.how.receive", "intent.how.receiveBody"],
+  ["intent.how.plan", "agent.note", "M4 19v-6m8 6V5m8 14V9"],
+  ["intent.how.lock", "intent.source", "M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"],
+  ["intent.how.receive", "intent.how.receiveBody", "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"],
 ] as const;
 
 const chains = ["ethereum-sepolia", "cardano-preprod"] as const;
 const ada = (value: bigint) => formatAda(Number(value) / 1e6, 6);
 
-function Choices<T extends string>({ name, title, values, value, describe, change }: {
-  name: string; title: string; values: readonly T[]; value: T;
+function Choices<T extends string>({ name, title, hint, values, value, describe, change }: {
+  name: string; title: string; hint?: string; values: readonly T[]; value: T;
   describe: (option: T) => string; change: (option: T) => void;
 }) {
-  return <fieldset>
-    <legend className="text-sm font-semibold">{title}</legend>
-    <div className="mt-2 lg:mt-1 compact:mt-0.5 grid auto-cols-fr grid-flow-col gap-2">
-      {values.map(option => <label key={option} className={`relative grid cursor-pointer place-items-center min-h-11 lg:min-h-10 compact:min-h-9 compact:py-1 rounded-xl border px-1.5 py-2 text-center text-xs font-medium transition has-focus-visible:ring-2 has-focus-visible:ring-[#1d4e89] has-focus-visible:ring-offset-2 sm:text-sm ${value === option ? "border-[#1d4e89] bg-[#e8f0fb] text-[#153f74]" : "border-[#c5d0e0] bg-white text-[#46556b] hover:border-[#1d4e89]"}`}>
+  return <div role="group" aria-labelledby={`${name}-label`}
+    className="grid items-center gap-2 sm:grid-cols-[6rem_1fr] sm:gap-3">
+    <span id={`${name}-label`} className="text-sm font-semibold">
+      {title}
+      {hint && <span className="ml-2 text-caption font-normal text-glaze-soft sm:ml-0 sm:block">{hint}</span>}
+    </span>
+    <div className={`grid grid-flow-col gap-1 rounded-xl bg-glaze-track p-1 ${name === "chain" ? "grid-cols-[2fr_3fr]" : "auto-cols-fr"}`}>
+      {values.map(option => <label key={option}
+        className={`relative grid min-h-11 sm:min-h-9 cursor-pointer place-items-center rounded-lg border px-1 text-center text-xs font-medium transition has-focus-visible:ring-2 has-focus-visible:ring-action sm:text-sm ${
+          value === option ? "border-action/40 bg-white text-action shadow-sm" : "border-transparent text-glaze-soft hover:bg-white/60"
+        }`}>
         <input type="radio" name={name} value={option} checked={value === option} onChange={() => change(option)}
           className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait" />
         {describe(option)}
       </label>)}
     </div>
-  </fieldset>;
+  </div>;
 }
 
 export function IntentForm() {
@@ -128,97 +135,87 @@ export function IntentForm() {
 
   return (
     <div className="stagger">
-      <Steps current="intent" className="mb-6" />
-      <div className="grid items-start gap-y-6 lg:gap-y-4 compact:gap-y-2 lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,1fr)_500px] lg:gap-x-8 xl:gap-x-16">
-        <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-          <h1 className="font-display text-[36px] font-normal leading-[1.03] tracking-[-0.025em] text-[#f5f7fb] sm:text-[52px] lg:text-[46px] xl:text-[54px] compact:text-[44px]">
-            {t("intent.title")}
-          </h1>
-          <p className="mt-4 max-w-[520px] text-base leading-relaxed text-[#c3d1e6] sm:text-[19px] lg:mt-2.5 lg:text-[17px] lg:leading-normal compact:mt-1 compact:leading-snug">{t("intent.lead")}</p>
-        </div>
-        <section className="order-last max-w-[520px] lg:order-none lg:col-start-1 lg:row-start-2 lg:mt-2 compact:mt-0">
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-[0.1em] text-[#a9bcd6]">{t("intent.how")}</div>
-            <ol className="mt-5 lg:mt-3 compact:mt-2">
-              {how.map(([title, body], i) => (
-                <li key={title} className="flex gap-[18px]">
-                  <div className="flex flex-col items-center">
-                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-[1.5px] border-[#9db8dc] text-[13px] font-semibold text-[#dbe6f5]">
-                      {i + 1}
-                    </span>
-                    {i < how.length - 1 && <span className="min-h-5 w-px flex-1 bg-[rgb(245_247_251/0.2)]" />}
-                  </div>
-                  <div className={i < how.length - 1 ? "pb-6 lg:pb-3 compact:pb-1.5" : undefined}>
-                    <div className="text-base font-semibold text-[#f5f7fb]">{t(title)}</div>
-                    <p className="mt-0.5 text-[15px] leading-relaxed lg:leading-snug compact:leading-tight text-[#b4c4dc]">{t(body)}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-
-          <div className="mt-8 lg:mt-3 lg:py-3 compact:mt-1.5 compact:py-2 rounded-[14px] border border-[#c4512c] bg-[rgb(196_81_44/0.1)] px-5 py-[18px]">
-            <div className="flex items-center gap-2.5 text-[15px] font-semibold text-[#f5f7fb]">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e0714a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M12 3 2.5 20h19L12 3Z" />
-                <path d="M12 10v4M12 17.2v.01" />
-              </svg>
-              {t("intent.riskTitle")}
-            </div>
-            <p className="mt-2 lg:mt-1 compact:leading-snug text-[14.5px] leading-relaxed text-[#d3deee]">{t("intent.riskBody")}</p>
+      <Steps current="intent" />
+      <div className="grid items-start gap-y-section lg:grid-cols-[minmax(0,1fr)_minmax(30rem,47%)] lg:grid-rows-[auto_1fr] lg:gap-x-10 xl:gap-x-16">
+        <h1 className="font-display text-hero font-normal tracking-tight text-balance">
+          {t("intent.title")}
+        </h1>
+        <section className="order-last lg:order-none lg:col-start-1 lg:row-start-2" aria-label={t("intent.how")}>
+          <ul className="grid gap-group">
+            {how.map(([title, body, icon]) => (
+              <li key={title} className="flex gap-4">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-ink/10 bg-ink/5 text-cobalt">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d={icon} />
+                  </svg>
+                </span>
+                <div>
+                  <h2 className="font-semibold">{t(title)}</h2>
+                  <p className="mt-1 text-sm text-ink-soft">{t(body)}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-section flex items-start gap-3 rounded-xl border border-cinnabar/30 bg-cinnabar/5 px-4 py-inset">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="shrink-0 text-cinnabar" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M12 3 2.5 20h19L12 3Z" />
+              <path d="M12 10v4M12 17.2v.01" />
+            </svg>
+            <p className="text-sm text-ink-soft"><strong className="mr-2 font-semibold text-cinnabar">{t("intent.riskTitle")}</strong>{t("intent.riskBody")}</p>
           </div>
         </section>
 
-        <form className="borrow-card min-w-0 space-y-4 lg:space-y-2.5 compact:space-y-1.5 rounded-[22px] border border-[#dfe5ee] bg-[#fbfcfe] p-5 text-[#172033] sm:p-[30px] lg:px-6 lg:py-4 compact:py-3 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+        <form className="borrow-card min-w-0 space-y-group rounded-2xl border border-glaze-line bg-glaze p-panel text-glaze-ink lg:col-start-2 lg:row-span-2 lg:row-start-1"
           noValidate onSubmit={e => { e.preventDefault(); void plan(); }}>
-          <fieldset className="min-w-0 space-y-4 lg:space-y-2.5 compact:space-y-1.5" disabled={planning}>
+          <fieldset className="min-w-0 space-y-group" disabled={planning}>
             <div>
-              <label className="text-sm font-semibold" htmlFor="amount">{t("intent.amount")}</label>
-              <div className="borrow-field mt-2 lg:mt-1 lg:py-2 compact:py-1 flex items-center gap-2 rounded-[14px] border border-[#c5d0e0] bg-white px-4 py-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <label className="font-semibold" htmlFor="amount">{t("intent.amount")}</label>
+                <p id="amount-help" aria-live="polite" className={`text-caption ${showError ? "text-glaze-danger" : "text-glaze-soft"}`}>{help}</p>
+              </div>
+              <div className="borrow-field mt-2 flex min-h-14 items-center gap-2 rounded-xl border border-[#c5d0e0] bg-white px-4">
                 <input id="amount" inputMode="decimal" autoComplete="off" placeholder="25"
                   className="figure w-0 flex-1 text-2xl outline-none placeholder:text-[#9badc2] sm:text-3xl"
                   value={flow.amount} onChange={e => edit({ amount: e.target.value.replace(",", ".") })}
                   onBlur={() => setTouched(true)} aria-invalid={showError} aria-describedby="amount-help" />
-                <div className="flex items-center gap-3 text-sm font-semibold text-[#566074]">
+                <div className="flex items-center gap-3 text-sm font-semibold text-glaze-soft">
                   USDC
-                  {maximum && <button type="button" className="rounded-lg bg-[#e8f0fb] px-2 py-1 text-xs text-[#1d4e89] hover:bg-[#dbe8fa]"
+                  {maximum && <button type="button" className="rounded-lg bg-[#e8f0fb] px-2 py-1 text-xs text-action hover:bg-[#dbe8fa]"
                     onClick={() => edit({ amount: maximum })}>MAX</button>}
                 </div>
               </div>
-              <p id="amount-help" aria-live="polite" className={`mt-1.5 text-[13px] ${showError ? "text-[#a12f1c]" : "text-[#566074]"}`}>{help}</p>
             </div>
             <Choices name="chain" title={t("review.receive")} values={chains} value={chain}
               describe={id => id === "ethereum-sepolia" ? "USDC · Sepolia" : "USDCx · Cardano Preprod"}
               change={receiveChain => edit({ receiveChain, receiveAddress: "" })} />
-            {bridge && walletLower && !overBridge && <p role="status" className="text-sm text-[#566074]">
+            {bridge && walletLower && !overBridge && <p role="status" className="text-sm text-glaze-soft">
               {t("intent.bridgeLimit", { max: cap })}
             </p>}
-            <Choices name="term" title={t("intent.term")} values={terms} value={flow.termPreference}
+            <Choices name="term" title={t("intent.term")} hint={t("intent.planning")} values={terms} value={flow.termPreference}
               describe={id => t(`intent.term.${id}`)} change={termPreference => edit({ termPreference })} />
             <div>
               <Choices name="preference" title={t("intent.preference")} values={profiles} value={preference}
                 describe={id => t(`plan.${id}`)} change={riskPreference => edit({ riskPreference })} />
-              <p className="mt-1.5 text-[13px] text-[#566074]">{t(`plan.why.${preference}`)}</p>
+              <p className="mt-2 text-caption text-glaze-soft">{t(`plan.why.${preference}`)}</p>
             </div>
           </fieldset>
-          <div className="space-y-1 border-t border-[#dfe5ee] pt-3 lg:pt-2 compact:pt-1 text-[13px] text-[#566074]">
+          <div className="space-y-1 border-t border-glaze-line pt-inset text-caption text-glaze-soft">
             {funds != null && <div className="flex flex-wrap justify-between gap-1">
-              <span>{t("protect.available")}</span><strong className="figure text-[#172033]">{ada(funds)}</strong>
+              <span>{t("protect.available")}</span><strong className="figure text-glaze-ink">{ada(funds)}</strong>
             </div>}
             <p>{t("intent.collateralNote", {
               ltv: Math.round(config.maxLtv * 100) + "%", price: "$" + config.adaUsdPrice,
             })}</p>
           </div>
-          {status && <p role="status" className="text-sm text-[#963d29]">{t(status)}</p>}
-          {!owner && <ConnectWallet block />}
-          <div className="space-y-2 lg:space-y-1 compact:space-y-0">
-            {owner && <button type="submit" className="flex min-h-12 lg:min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[#1d4e89] font-semibold text-white transition enabled:hover:bg-[#163c68] disabled:cursor-not-allowed disabled:bg-[#dfe5ee] disabled:text-[#566074]"
+          {status && <p role="status" className="text-sm text-glaze-danger">{t(status)}</p>}
+          <div className="grid items-center gap-2 sm:grid-cols-[2fr_3fr] sm:gap-3">
+            {owner ? <button type="submit" className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-action px-3 text-sm font-semibold text-white transition enabled:hover:bg-[#163c68] disabled:cursor-not-allowed disabled:bg-glaze-line disabled:text-glaze-soft"
               disabled={planning || !!blocked || !!error} aria-busy={planning}>
               {planning && <span className="size-4 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin" aria-hidden />}
               {t(planning ? "agent.busy" : options.length ? "intent.jump" : "agent.apply")} {!planning && "→"}
-            </button>}
-            <button type="button" className="min-h-9 lg:min-h-8 w-full rounded-full text-sm font-semibold text-[#1d4e89] enabled:hover:underline disabled:cursor-not-allowed disabled:text-[#66758b]"
-              disabled={planning || !!blocked || !!error} onClick={standardBorrow}>{t("intent.standard")} →</button>
+            </button> : <ConnectWallet block />}
+            <button type="button" className="min-h-11 w-full rounded-full text-sm font-semibold text-action sm:order-first enabled:hover:underline disabled:cursor-not-allowed disabled:text-[#66758b]"
+              disabled={planning || !!blocked || !!error} onClick={standardBorrow}>{t("intent.standard")}</button>
           </div>
         </form>
       </div>

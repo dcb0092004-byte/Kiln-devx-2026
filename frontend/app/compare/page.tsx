@@ -61,10 +61,10 @@ export default function ComparePage() {
   return (
     <div className="stagger">
       <Steps current="compare" />
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="page-heading">
         <div>
           <h1 className={h1}>{t("compare.title")}</h1>
-          <p className="mt-3 max-w-xl text-ink-soft">{t("compare.lead")}</p>
+          <p className="mt-2 max-w-xl text-sm text-ink-soft">{t("compare.lead")}</p>
         </div>
         {expanded && references > 0 && <div className="flex gap-2" role="group">
           {(["apr", "time"] as const).map((s) => (
@@ -81,7 +81,7 @@ export default function ComparePage() {
         </div>}
       </div>
 
-      <div id="markets" className="tile mt-8 lg:mt-5 overflow-x-auto">
+      <div id="markets" className="tile mt-section overflow-x-auto">
         <table className="w-full text-left text-sm max-md:block">
           <thead className="max-md:sr-only">
             <tr className="border-b border-line text-xs text-ink-soft">
@@ -136,7 +136,7 @@ export default function ComparePage() {
                     <span className={selectable ? "text-base font-medium text-ink" : ""}>
                       {formatPercent(selectable ? userApr(m.borrowApr, config.spreadApr) : m.borrowApr)}
                     </span>
-                    {selectable && <span className="block text-[11px]">{formatPercent(m.borrowApr)} + {formatPercent(config.spreadApr)}</span>}
+                    {selectable && <span className="block text-xs">{formatPercent(m.borrowApr)} + {formatPercent(config.spreadApr)}</span>}
                   </td>
                   <td className="figure text-right md:px-3 md:py-4">{t("compare.minutes", { n: selectable && flow.receiveChain ? ETA_MINUTES[flow.receiveChain] : m.estMinutes })}</td>
                   <td className="md:px-3 md:py-4">
@@ -148,7 +148,7 @@ export default function ComparePage() {
                       {t(tag === "soon" ? "compare.source.soon" : `compare.source.${tag}`)}
                     </span>
                     {!selectable && tag !== "soon" && (
-                      <span className="mt-1 block text-[11px]">{t("compare.referenceOnly")}</span>
+                      <span className="mt-1 block text-xs">{t("compare.referenceOnly")}</span>
                     )}
                   </td>
                 </tr>
@@ -157,13 +157,13 @@ export default function ComparePage() {
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-xs text-ink-soft">{t("compare.aprNote", { spread: formatPercent(config.spreadApr) })}</p>
+      <p className="mt-2 text-caption text-ink-soft">{t("compare.aprNote", { spread: formatPercent(config.spreadApr) })}</p>
 
       {references > 0 && references < rows.length && <button type="button" aria-controls="markets" aria-expanded={expanded}
         onClick={() => setShowReferences(!expanded)} className="mt-2 min-h-10 text-sm text-cobalt underline underline-offset-4">
         {t(expanded ? "compare.less" : "compare.more", { count: references })} {expanded ? "−" : "+"}
       </button>}
-      <div className="mt-8 flex items-center justify-between gap-4">
+      <div className="page-actions">
         <button type="button" className={btnGhost} onClick={() => router.push(flow.mode === "protected" || flow.savedQuote ? "/strategy" : "/")}>
           ← {t("common.back")}
         </button>
