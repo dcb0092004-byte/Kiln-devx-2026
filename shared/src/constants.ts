@@ -65,5 +65,5 @@ export const RISK_PARAMS = {
 
 /** How long a quote stays valid after the Review page builds the terms. */
 export const QUOTE_TTL_MS = 10 * 60 * 1000;
-/** After this long without confirmation, the deliver stage reports DELIVERY_DELAYED. */
-export const DELIVERY_DELAYED_AFTER_MS = 15 * 60 * 1000;
+/** Advisory only. Keep tracking the original deposit after DELIVERY_DELAYED. */
+export const DELIVERY_DELAYED_AFTER_MS = 45 * 60 * 1000;

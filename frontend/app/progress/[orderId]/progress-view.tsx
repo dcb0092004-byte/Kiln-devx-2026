@@ -172,7 +172,9 @@ function StageRow({ stage, now }: { stage: Stage; now?: number }) {
             {t("progress.viewTx")}: {shortAddress(stage.txHash, 8)} ↗
           </a>
         )}
-        {stage.error && (
+        {waiting && stage.error?.code === "DELIVERY_DELAYED" ? (
+          <p role="status" className="mt-2 text-sm text-ink-soft">{t("progress.awaitingMint")}</p>
+        ) : stage.error && (
           <div className="mt-3">
             <ErrorNotice error={new KilnError(stage.error.code, stage.error.message)} />
           </div>

@@ -22,7 +22,7 @@
      --data-urlencode "owner=$OWNER_ADDRESS"
    ```
 
-4. P0 核对 Aave 借款回执、ERC-20 转账及收款地址净收 25 USDC，核对仓位健康因子为 2.6（测试 ADA 价格为 0.40 USD）。P1 记录订单金额、存款总额、费用上限和目标地址实收，核对 Sepolia 存款与 Preprod 铸币对应，到账资产指纹为 `asset1ejelsh8crza8dyghxzsjhkjqutzr7q3dnregng`。如果等待满 15 分钟，交付应保持 `submitted` 并显示 `DELIVERY_DELAYED`。晚到的铸币应确认原订单。
+4. P0 核对 Aave 借款回执、ERC-20 转账及收款地址净收 25 USDC，核对仓位健康因子为 2.6（测试 ADA 价格为 0.40 USD）。P1 记录订单金额、存款总额、费用上限和目标地址实收，核对 Sepolia 存款与 Preprod 铸币对应，到账资产指纹为 `asset1ejelsh8crza8dyghxzsjhkjqutzr7q3dnregng`。等待 15 分钟时不应提示延迟。如果等待满 45 分钟，交付应保持 `submitted` 并显示 `DELIVERY_DELAYED`。晚到的铸币应确认原订单。
 
 ## 2026-12-11 实测记录
 

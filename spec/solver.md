@@ -55,7 +55,7 @@ Mock 用内存状态模拟 lock 在第 5 秒确认、borrow 在第 10 秒确认�
 
 xReserve 使用 Circle Sepolia USDC 和 Cardano 域 `10004`。`remoteRecipient` 为 4 字节类型标签加 28 字节支付凭证。Base 地址的 `hookData` 为 66 个零字节、1 字节质押凭证类型和 28 字节质押凭证，Enterprise 为 `0x`。实现使用 shared 内的部署常量和 Preprod asset unit。先用独立小额交易测量费用、净到账和两链交易关联，再接入自动交付。根据 Sepolia 交易哈希和存款事件索引核对 Circle attestation，并用完整的 attestation payload 匹配 Preprod 铸币验证器的见证。用匹配交易中分配给收款地址的输出确认净到账。
 
-真实 deposit 广播后保持 `submitted`，满 15 分钟时附 `DELIVERY_DELAYED`。重启后用原存款哈希和日志索引继续核对，晚到的铸币可确认原订单。演示可另开显式的 `simulated` 订单。对外沿用 shared 的单个阶段 `txHash`，P1 的源链及目标链交易证据均在订单侧保存并纳入验收记录。
+真实 deposit 广播后保持 `submitted`，自首次提交起满 45 分钟仍未确认时附 `DELIVERY_DELAYED`。该提示不代表失败，前端继续轮询，计时不因中继状态更新而重置。重启后用原存款哈希和日志索引继续核对，晚到的铸币可确认原订单。演示可另开显式的 `simulated` 订单。对外沿用 shared 的单个阶段 `txHash`，P1 的源链及目标链交易证据均在订单侧保存并纳入验收记录。
 
 P1 联调记录分别写明订单约定金额、源链存款、费用上限和目标地址实收。当前 Solver 在实收达到订单金额时确认交付，金额仍需独立验收。2026-12-11 的小额单借出 10 USDC，源链存入 20 USDC，Preprod 实收 15 USDCx，存款至铸币耗时 27 分 24 秒。该结果验证了跨链和延迟后到账，正式的 25 USDCx 净到账仍需单独验收。[Sepolia 存款](https://sepolia.etherscan.io/tx/0xe7249291958de59090276ce6f13b6b22eb8aaeb52de94a2eaf1289544ca2db79) · [Preprod 铸币](https://preprod.cardanoscan.io/transaction/383444bea8ae241e7df9ba7341d3679d43585f9e4d32c05a4bf6cf5a89cb539f)
 
@@ -82,7 +82,7 @@ SQLite 保存订单、已验证的锁仓输出引用、各阶段交易和回执�
 | 组件与 Mock | `just -f solver/Justfile build`、`test`、`clean` 可独立运行。`just -f solver/Justfile mock` 可启动。用 API 测试及前端演练覆盖五条路由、CORS、重复提交、错误状态和 5、10、15 秒的状态推进。Git 忽略 Solver 密钥和数据库。 |
 | 锁仓和恢复测试 | 覆盖错 owner、错收据、已花费锁仓、过期、超限、非法收款配对及错误条款先提交。用故障注入覆盖签名落库后未广播、广播已接收但 RPC 丢响应、回执已确认但状态尚未更新。每单最多一次真实借款和一次真实交付。 |
 | P0 真链 | 前端用 Preprod 钱包锁 **250 tADA**，可查后 1 分钟内确认有效锁仓。留存 Lock、Aave Borrow、ERC-20 Transfer 成功证据，Sepolia 用户实收 **25 Aave 测试 USDC**。Progress 展示三段链接。`/positions?owner=...` 显示用户健康因子 **2.6**，Aave 借后账户健康因子 **≥ 1.5**，真实 Refund 后仓位显示 `refunded`。 |
-| P1 真桥 | 用另一笔真实订单交付 **25 USDCx 净到账**，记录对应的 Lock、Borrow、deposit 和 Preprod 铸币证据。验证同地址等额订单不会被同一笔铸币同时确认，并覆盖超过 15 分钟后继续跟踪。 |
+| P1 真桥 | 用另一笔真实订单交付 **25 USDCx 净到账**，记录对应的 Lock、Borrow、deposit 和 Preprod 铸币证据。验证同地址等额订单不会被同一笔铸币同时确认，并覆盖超过 45 分钟后继续跟踪。 |
 
 前 3 项通过即达到 Solver P0 完成标准。P1 以真实 Preprod 到账通过。项目计划的 M6 允许模拟交付作为演示备选，第 12 节对整个项目的 G3 演示写了 USDCx 实收，项目级 G3 口径由 daft、Martin、leo 对齐。
 

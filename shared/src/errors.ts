@@ -10,7 +10,7 @@ export const ERROR_CODES = [
   "DELIVERY_UNAVAILABLE",
   /** Frontend: the user rejected the signature in the wallet. */
   "SIGN_REJECTED",
-  /** The deliver stage has not confirmed after 15 minutes. */
+  /** Delivery is still unconfirmed at DELIVERY_DELAYED_AFTER_MS. */
   "DELIVERY_DELAYED",
   /** Solver: the datum's terms_commitment does not match the posted terms. */
   "COMMITMENT_MISMATCH",

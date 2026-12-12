@@ -46,12 +46,15 @@ export function toView(row: Order, now: number, mock: boolean): OrderView {
     ];
     if (delivered && scenario) stages[2].error = { code: "DELIVERY_DELAYED", message: "Mock delivery failed" };
   } else {
+    const awaitingMint = terms.receiveChain === "cardano-preprod" &&
+      (row.phase === "relaying" || row.phase === "sending");
+    const submittedAt = awaitingMint ? row.deliverySubmittedAt : undefined;
     stages = [
       stage("lock", row.outputIndex !== undefined ? "confirmed" : "submitted", row.lockTime ?? row.createdAt, row.id, "cardano-preprod"),
       stage("borrow", row.borrowedAt !== undefined ? "confirmed" : row.borrowHash ? "submitted" : "pending",
         row.borrowedAt ?? row.updatedAt, row.borrowHash, "ethereum-sepolia"),
       stage("deliver", row.phase === "delivered" ? "confirmed" : row.deliverHash ? "submitted" : "pending",
-        row.updatedAt, row.mintHash ?? row.deliverHash, row.mintHash ? "cardano-preprod" : "ethereum-sepolia"),
+        submittedAt ?? row.updatedAt, row.mintHash ?? row.deliverHash, row.mintHash ? "cardano-preprod" : "ethereum-sepolia"),
     ];
     const failed = row.error;
     if (failed) {
@@ -59,8 +62,7 @@ export function toView(row: Order, now: number, mock: boolean): OrderView {
       step.state = "failed";
       step.error = { code: failed.code, message: failed.message };
     }
-    if (terms.receiveChain === "cardano-preprod" && (row.phase === "relaying" || row.phase === "sending") &&
-      row.deliverySubmittedAt !== undefined && now - row.deliverySubmittedAt >= DELIVERY_DELAYED_AFTER_MS) {
+    if (stages[2].state === "submitted" && submittedAt !== undefined && now - submittedAt >= DELIVERY_DELAYED_AFTER_MS) {
       stages[2].error = { code: "DELIVERY_DELAYED", message: "Awaiting evidence of the Cardano mint" };
     }
   }

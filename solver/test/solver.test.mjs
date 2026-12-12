@@ -256,8 +256,17 @@ test("P1 reserves gross Circle USDC and confirms a late mint after a restart wit
   assert.equal(waiting.phase, "relaying");
   assert.equal(waiting.depositLogIndex, 5);
   assert.deepEqual(evm.broadcasts, ["borrow", "deposit"]);
-  const delayStarts = waiting.deliverySubmittedAt + DELIVERY_DELAYED_AFTER_MS;
-  assert.equal(toView(waiting, delayStarts - 1, false).stages[2].error, undefined);
+  const minute = 60_000;
+  assert.equal(DELIVERY_DELAYED_AFTER_MS, 45 * minute);
+  const delayStarts = waiting.deliverySubmittedAt + 45 * minute;
+  // A later relay update must not reset the elapsed time shown in the UI.
+  const relaying = { ...waiting, updatedAt: waiting.deliverySubmittedAt + minute };
+  for (const now of [waiting.deliverySubmittedAt + 15 * minute, delayStarts - 1]) {
+    const stage = toView(relaying, now, false).stages[2];
+    assert.equal(stage.state, "submitted");
+    assert.equal(stage.updatedAt, waiting.deliverySubmittedAt);
+    assert.equal(stage.error, undefined);
+  }
 
   store.close();
   store = new Store(db);
