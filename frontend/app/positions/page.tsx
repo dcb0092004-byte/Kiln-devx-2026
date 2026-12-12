@@ -77,7 +77,7 @@ export default function PositionsPage() {
       )}
 
       {mock && positions && positions.length > 0 && positions.every((p) => p.ownerAddress !== owner) && (
-        <p className="mt-6 text-sm text-amber">{t("positions.sample")}</p>
+        <p className="mt-6 text-sm text-ink-soft">{t("positions.sample")}</p>
       )}
 
       <div className="mt-8 grid gap-5 md:grid-cols-2">
@@ -102,12 +102,12 @@ export default function PositionsPage() {
               </div>
               <div>
                 <dt className={label}>{t("positions.liq")}</dt>
-                <dd className="figure mt-1">${p.liquidationPriceUsd.toFixed(4)}</dd>
+                <dd className="figure mt-1 text-cinnabar">${p.liquidationPriceUsd.toFixed(4)}</dd>
               </div>
               <div>
                 <dt className={label}>{t("risk.price")}</dt>
                 <dd className="figure mt-1 flex items-center gap-2">
-                  ${p.adaUsdPrice.toFixed(4)} <span className={badge("amber")}>{t("risk.simulated")}</span>
+                  ${p.adaUsdPrice.toFixed(4)} <span className={badge("muted")}>{t("risk.simulated")}</span>
                 </dd>
               </div>
             </dl>
@@ -118,7 +118,7 @@ export default function PositionsPage() {
               disabled={p.status !== "active"}
               onClick={() => setRepayOpen(true)}
             >
-              {t("positions.repay")} <span className={badge("amber")}>{t("positions.simulated")}</span>
+              {t("positions.repay")} <span className={badge("muted")}>{t("positions.simulated")}</span>
             </button>
           </article>
         ))}

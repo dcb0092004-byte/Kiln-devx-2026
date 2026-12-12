@@ -10,13 +10,15 @@ import { useI18n } from "@/lib/i18n";
 function NavLinks({ onPositions }: { onPositions: boolean | null }) {
   const { t } = useI18n();
   const tab = (active: boolean) =>
-    `rounded-full px-3 py-1.5 text-sm font-semibold transition ${active ? "bg-ink text-paper" : "text-ink-soft hover:text-ink"}`;
+    active
+      ? "rounded-full bg-[#f5f7fb] px-4 py-[11px] text-[15px] font-semibold text-[#1d4e89] sm:px-[22px]"
+      : "rounded-full px-3 py-[11px] text-[15px] font-medium text-[#c3d1e6] hover:text-[#f5f7fb] sm:px-[18px]";
   return (
-    <nav className="flex items-center gap-1">
-      <Link href="/" className={tab(onPositions === false)}>
+    <nav aria-label="Main" className="flex items-center gap-2">
+      <Link href="/" className={tab(onPositions === false)} aria-current={onPositions === false ? "page" : undefined}>
         {t("nav.borrow")}
       </Link>
-      <Link href="/positions" className={tab(onPositions === true)}>
+      <Link href="/positions" className={tab(onPositions === true)} aria-current={onPositions === true ? "page" : undefined}>
         {t("nav.positions")}
       </Link>
     </nav>
@@ -29,33 +31,47 @@ function NavTabs() {
   return <NavLinks onPositions={path.startsWith("/positions")} />;
 }
 
-/** The top bar: only Borrow and Positions (spec 3.2), the language switch, the wallet. */
-export function Header() {
-  const { lang, setLang } = useI18n();
+/** Porcelain mark from the amount-page design, one size, left of Borrow. */
+function Brand() {
   return (
-    <header className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-5 py-5">
-      <div className="flex items-center gap-6">
-        <Link href="/" className="group flex items-center gap-2" aria-label="Kiln">
-          <span className="relative grid h-8 w-8 place-items-center rounded-[10px] bg-ink">
-            <span className="absolute bottom-1.5 h-2.5 w-4 rounded-t-full bg-ember transition-all group-hover:h-3.5" />
+    <Link href="/" className="block shrink-0 leading-none" aria-label="Kiln">
+      {/* eslint-disable-next-line @next/next/no-img-element -- fixed-size porcelain mark */}
+      <img src="/brand-mark.png" alt="" width={38} height={46} className="block h-[46px] w-[38px]" />
+    </Link>
+  );
+}
+
+/** The top bar: testnet banner, Borrow and Positions, language, wallet. */
+export function Header() {
+  const { lang, setLang, t } = useI18n();
+  return (
+    <>
+      <div className="relative z-10 border-b border-[rgb(245_247_251/0.1)] bg-[rgb(245_247_251/0.05)] px-4 py-[9px] text-center text-[13px] font-medium leading-snug text-[#a9bcd6] sm:px-6">
+        {t("banner.testnet")}
+      </div>
+      <header className="relative z-10 mx-auto flex w-full max-w-[1160px] flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
+        <div className="flex flex-wrap items-center gap-4 sm:gap-7">
+          <Brand />
+          <Suspense fallback={<NavLinks onPositions={null} />}>
+            <NavTabs />
+          </Suspense>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[rgb(245_247_251/0.16)] bg-[rgb(245_247_251/0.05)] px-3.5 py-[9px] text-[13px] font-medium text-[#e1e8f3]">
+            <span className="h-2 w-2 rounded-full bg-[#7ea3d1]" aria-hidden />
+            {t("header.network")}
           </span>
-          <span className="font-display text-2xl tracking-tight">Kiln</span>
-        </Link>
-        <Suspense fallback={<NavLinks onPositions={null} />}>
-          <NavTabs />
-        </Suspense>
-      </div>
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setLang(lang === "en" ? "zh" : "en")}
-          className="rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-ink-soft hover:border-ink hover:text-ink"
-          aria-label="Switch language"
-        >
-          {lang === "en" ? "中文" : "EN"}
-        </button>
-        <ConnectWallet compact />
-      </div>
-    </header>
+          <button
+            type="button"
+            onClick={() => setLang(lang === "en" ? "zh" : "en")}
+            className="min-h-10 whitespace-nowrap rounded-full border border-[rgb(245_247_251/0.35)] bg-transparent px-[18px] py-[9px] text-sm font-medium text-[#f5f7fb]"
+            aria-label="Switch language"
+          >
+            {lang === "en" ? "中文" : "EN"}
+          </button>
+          <ConnectWallet compact />
+        </div>
+      </header>
+    </>
   );
 }

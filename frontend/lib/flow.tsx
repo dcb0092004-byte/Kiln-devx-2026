@@ -1,29 +1,28 @@
 "use client";
 
-import type { Terms } from "@kiln/shared";
+import type { ReceiveChain, Terms } from "@kiln/shared";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 // The borrow flow's state across pages (dev plan L1): kept in React state and
 // mirrored to sessionStorage, so a refresh does not lose it.
 
-export type TermPreference = "flexible" | "30d" | "90d";
-
 export type FlowState = {
   /** USDC, as typed ("25" or "25.5"). */
   amount: string;
-  termPreference: TermPreference;
   selectedMarketId?: string;
   /** The selected market's borrow APR when it was chosen (0.052 = 5.2%). */
   marketApr?: number;
   riskAccepted?: boolean;
   /** addr_test1... (USDCx on Cardano) or 0x... (USDC on Sepolia). Empty: the wallet's address. */
   receiveAddress?: string;
+  /** Where the borrowed funds should arrive. Chosen on the amount page. */
+  receiveChain?: ReceiveChain;
   /** The terms of the last submitted lock. */
   terms?: Terms;
 };
 
 const KEY = "kiln.flow.v1";
-export const EMPTY_FLOW: FlowState = { amount: "", termPreference: "flexible" };
+export const EMPTY_FLOW: FlowState = { amount: "" };
 
 type FlowContext = {
   flow: FlowState;
@@ -42,8 +41,12 @@ export function FlowProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(KEY);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reading browser storage after hydration
-      if (saved) setFlow({ ...EMPTY_FLOW, ...(JSON.parse(saved) as FlowState) });
+      if (saved) {
+        const parsed = JSON.parse(saved) as FlowState & { termPreference?: unknown };
+        delete parsed.termPreference;
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- reading browser storage after hydration
+        setFlow({ ...EMPTY_FLOW, ...parsed });
+      }
     } catch {
       // A corrupt entry is ignored.
     }

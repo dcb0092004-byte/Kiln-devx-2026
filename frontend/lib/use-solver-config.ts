@@ -1,7 +1,7 @@
 "use client";
 
 import { RISK_PARAMS, type SolverConfig } from "@kiln/shared";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { solver } from "./solver-client";
 
@@ -20,22 +20,36 @@ export const DEFAULT_CONFIG: SolverConfig = {
 
 let pending: Promise<SolverConfig> | undefined;
 
+/** One shared request. A failed request clears itself so Retry can ask again. */
+function loadConfig(): Promise<SolverConfig> {
+  if (pending === undefined) {
+    const request = solver.config();
+    pending = request;
+    request.catch(() => {
+      if (pending === request) pending = undefined;
+    });
+  }
+  return pending;
+}
+
 /** GET /config once per page load, shared by every page. */
-export function useSolverConfig(): { config: SolverConfig; loading: boolean; offline: boolean } {
+export function useSolverConfig(): { config: SolverConfig; loading: boolean; offline: boolean; retry: () => void } {
+  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState({ config: DEFAULT_CONFIG, loading: true, offline: false });
   useEffect(() => {
     let alive = true;
-    pending ??= solver.config().catch((err) => {
-      pending = undefined; // try again on the next page
-      throw err;
-    });
-    pending.then(
+    loadConfig().then(
       (config) => alive && setState({ config, loading: false, offline: false }),
       () => alive && setState({ config: DEFAULT_CONFIG, loading: false, offline: true }),
     );
     return () => {
       alive = false;
     };
+  }, [attempt]);
+  const retry = useCallback(() => {
+    pending = undefined;
+    setState((prev) => ({ ...prev, loading: true, offline: false }));
+    setAttempt((n) => n + 1);
   }, []);
-  return state;
+  return { ...state, retry };
 }

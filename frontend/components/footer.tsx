@@ -1,15 +1,14 @@
 "use client";
 
 import { useI18n } from "@/lib/i18n";
-import { SOLVER_URL } from "@/lib/solver-client";
 
 export function Footer() {
   const { t } = useI18n();
   return (
-    <footer className="relative z-10 mx-auto w-full max-w-5xl px-5 py-10 text-xs text-ink-soft">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-5">
+    <footer className="relative z-10 mx-auto w-full max-w-[1160px] px-4 pb-8 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-[rgb(245_247_251/0.14)] pt-5 text-[13px] text-[#a9bcd6]">
         <span>{t("footer.testnet")}</span>
-        <span className="font-mono">solver: {SOLVER_URL.replace(/^https?:\/\//, "")}</span>
+        <span>{t("footer.beta")}</span>
       </div>
     </footer>
   );

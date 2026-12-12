@@ -35,7 +35,7 @@ export function Modal({
       onClose={onClose}
       onCancel={onClose}
       aria-label={title}
-      className="m-auto w-[min(92vw,34rem)] rounded-2xl border border-line bg-paper p-0 text-ink shadow-2xl backdrop:bg-ink/40 backdrop:backdrop-blur-[2px]"
+      className="m-auto w-[min(92vw,34rem)] rounded-2xl border border-line bg-paper p-0 text-ink backdrop:bg-black/60"
     >
       {open && (
         <div className="p-6 sm:p-8">

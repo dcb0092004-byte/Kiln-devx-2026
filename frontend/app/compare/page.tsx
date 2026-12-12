@@ -13,9 +13,9 @@ import { FIXTURE_MARKETS, isSelectable, type MarketLabel, marketLabel } from "@/
 import { badge, type BadgeTone, btnGhost, btnPrimary, h1 } from "@/lib/ui";
 
 const LABEL_TONE: Record<MarketLabel, BadgeTone> = {
-  live: "glaze",
+  live: "cobalt",
   "mainnet-reference": "ink",
-  sample: "amber",
+  sample: "muted",
   soon: "muted",
 };
 
@@ -76,13 +76,13 @@ export default function ComparePage() {
       <div className="tile mt-8 overflow-x-auto">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead>
-            <tr className="border-b border-line text-xs uppercase tracking-[0.12em] text-ink-soft">
-              <th className="px-5 py-3 font-semibold">{t("compare.protocol")}</th>
-              <th className="px-3 py-3 font-semibold">{t("compare.chain")}</th>
-              <th className="px-3 py-3 text-right font-semibold">{t("compare.apr")}</th>
-              <th className="px-3 py-3 text-right font-semibold">{t("compare.time")}</th>
-              <th className="px-3 py-3 font-semibold">{t("compare.receive")}</th>
-              <th className="px-5 py-3 font-semibold">{t("compare.source")}</th>
+            <tr className="border-b border-line text-xs text-ink-soft">
+              <th className="px-5 py-3 font-medium">{t("compare.protocol")}</th>
+              <th className="px-3 py-3 font-medium">{t("compare.chain")}</th>
+              <th className="px-3 py-3 text-right font-medium">{t("compare.apr")}</th>
+              <th className="px-3 py-3 text-right font-medium">{t("compare.time")}</th>
+              <th className="px-3 py-3 font-medium">{t("compare.receive")}</th>
+              <th className="px-5 py-3 font-medium">{t("compare.source")}</th>
             </tr>
           </thead>
           <tbody>
@@ -102,32 +102,34 @@ export default function ComparePage() {
                   key={m.id}
                   onClick={() => selectable && update({ selectedMarketId: m.id, marketApr: m.borrowApr })}
                   className={`border-b border-line/70 last:border-0 ${
-                    selectable ? "cursor-pointer hover:bg-ember-soft/40" : "text-ink-soft"
-                  } ${active ? "bg-ember-soft/60" : ""}`}
+                    selectable ? "cursor-pointer hover:bg-ink/5" : "text-ink-soft opacity-45"
+                  } ${active ? "bg-ink/10 shadow-[inset_3px_0_0_0_var(--color-ink)]" : ""}`}
                 >
                   <td className="px-5 py-4">
                     <label className={`flex items-center gap-3 ${selectable ? "cursor-pointer" : ""}`}>
                       <input
                         type="radio"
                         name="market"
-                        className="h-4 w-4 accent-[var(--color-ember)]"
+                        className="h-4 w-4 accent-[var(--color-cobalt)]"
                         aria-label={`${m.protocol} ${m.asset}, ${m.chain}`}
                         disabled={!selectable}
                         checked={active}
                         onChange={() => update({ selectedMarketId: m.id, marketApr: m.borrowApr })}
                       />
                       <span>
-                        <span className="block font-semibold text-ink">{m.protocol}</span>
+                        <span className={`block font-medium ${selectable ? "text-ink" : ""}`}>{m.protocol}</span>
                         <span className="text-xs">{m.asset}</span>
                       </span>
                     </label>
                   </td>
                   <td className="px-3 py-4">{m.chain}</td>
-                  <td className="figure px-3 py-4 text-right">
-                    <span className={selectable ? "text-base font-semibold text-ink" : ""}>
-                      {formatPercent(selectable ? userApr(m.borrowApr) : m.borrowApr)}
-                    </span>
-                    {selectable && <span className="block text-[11px]">{formatPercent(m.borrowApr)} + 2.00%</span>}
+                  <td className="px-3 py-4 text-right">
+                    <span className="figure text-sm">{formatPercent(selectable ? userApr(m.borrowApr) : m.borrowApr)}</span>
+                    {selectable && (
+                      <span className="block text-[11px] text-ink-soft">
+                        {formatPercent(m.borrowApr)} + 2.00% · {t("compare.testnetRate")}
+                      </span>
+                    )}
                   </td>
                   <td className="figure px-3 py-4 text-right">{t("compare.minutes", { n: m.estMinutes })}</td>
                   <td className="px-3 py-4">{m.receiveAssets.length > 0 ? m.receiveAssets.join(" / ") : "—"}</td>

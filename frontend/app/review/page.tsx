@@ -34,10 +34,11 @@ export default function ReviewPage() {
   const { flow, hydrated, update } = useFlow();
   const { config } = useSolverConfig();
   const { connected } = useWallet();
-  const [chain, setChain] = useState<ReceiveChain>(
-    flow.receiveAddress?.startsWith("0x") ? "ethereum-sepolia" : "cardano-preprod",
-  );
+  const [pickedChain, setPickedChain] = useState<ReceiveChain | null>(null);
+  const chain: ReceiveChain =
+    pickedChain ?? flow.receiveChain ?? (flow.receiveAddress?.startsWith("0x") ? "ethereum-sepolia" : "cardano-preprod");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [addressCleared, setAddressCleared] = useState(false);
   const [checked, setChecked] = useState(false);
   const [demoFail, setDemoFail] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -55,16 +56,19 @@ export default function ReviewPage() {
   const feeAda = feeUsd / price;
   const apr = userApr(flow.marketApr ?? AAVE_SEPOLIA_SAMPLE.borrowApr, config.spreadApr);
 
-  // The address field: empty means "my wallet's address" for Cardano.
-  const typed = flow.receiveAddress ?? "";
-  const address = chain === "cardano-preprod" && typed === "" ? (connected?.address ?? "") : typed;
+  // Cardano: an empty field shows the connected wallet, and stays editable.
+  const typed = (flow.receiveAddress ?? "").trim();
+  const walletAddress = connected?.address ?? "";
+  const useWalletAddress = chain === "cardano-preprod" && typed === "" && !addressCleared;
+  const address = useWalletAddress ? walletAddress : typed;
   const addressError = address === "" ? null : receiveAddressError(chain, address);
   const asset = RECEIVE_ASSET_FOR[chain];
   const ready = connected !== undefined && address !== "" && addressError === null;
 
   const switchChain = (next: ReceiveChain) => {
-    setChain(next);
-    update({ receiveAddress: "" });
+    setPickedChain(next);
+    setAddressCleared(false);
+    update({ receiveChain: next, receiveAddress: "" });
   };
 
   const submit = async () => {
@@ -99,12 +103,12 @@ export default function ReviewPage() {
     }
   };
 
-  const rows: [string, string][] = [
-    [t("review.amount"), formatUsd(borrow)],
-    [t("review.apr"), formatPercent(apr)],
-    [t("review.fee"), `${formatUsd(feeUsd)} ≈ ${formatAda(feeAda)}`],
-    [t("review.lock"), formatAda(collateral, 0)],
-    [t("review.eta"), `${ETA_MINUTES[chain]} min`],
+  const rows: { label: string; value: string; primary?: boolean }[] = [
+    { label: t("review.amount"), value: formatUsd(borrow) },
+    { label: t("review.apr"), value: formatPercent(apr) },
+    { label: t("review.fee"), value: `${formatUsd(feeUsd)} ≈ ${formatAda(feeAda)}` },
+    { label: t("review.lock"), value: formatAda(collateral, 0), primary: true },
+    { label: t("review.eta"), value: `${ETA_MINUTES[chain]} min` },
   ];
 
   return (
@@ -112,7 +116,8 @@ export default function ReviewPage() {
       <Steps current={3} />
       <h1 className={h1}>{t("review.title")}</h1>
 
-      <div className="mt-8 grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
+      <div className="mt-8 rounded-xl border border-dashed border-ink/40 p-4 sm:p-6">
+      <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
         <section className="tile space-y-6 p-6 sm:p-8">
           <fieldset>
             <legend className={label}>{t("review.receive")}</legend>
@@ -149,42 +154,63 @@ export default function ReviewPage() {
               className={`${input} mt-2 font-mono text-sm`}
               spellCheck={false}
               autoComplete="off"
-              placeholder={chain === "cardano-preprod" ? (connected?.address ?? "addr_test1…") : "0x…"}
-              value={typed}
-              onChange={(e) => update({ receiveAddress: e.target.value.trim() })}
+              placeholder={chain === "cardano-preprod" ? "addr_test1…" : "0x…"}
+              value={address}
+              onChange={(e) => {
+                const next = e.target.value.trim();
+                if (chain === "cardano-preprod" && (next === "" || next === walletAddress)) {
+                  setAddressCleared(next === "");
+                  update({ receiveAddress: "" });
+                  return;
+                }
+                setAddressCleared(false);
+                update({ receiveAddress: next });
+              }}
               aria-invalid={addressError !== null}
             />
-            <p className={`mt-2 text-sm ${addressError ? "text-danger" : "text-ink-soft"}`}>
-              {addressError
-                ? t(addressError)
-                : t(chain === "cardano-preprod" ? "review.addressCardanoHelp" : "review.addressSepoliaHelp")}
-            </p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <p className={`text-sm ${addressError ? "text-danger" : "text-ink-soft"}`}>
+                {addressError
+                  ? connected?.networkId === 1 && (useWalletAddress || address === walletAddress)
+                    ? t("wallet.wrongNetwork")
+                    : t(addressError)
+                  : t(chain === "cardano-preprod" ? "review.addressCardanoHelp" : "review.addressSepoliaHelp")}
+              </p>
+              {chain === "cardano-preprod" && walletAddress !== "" && address !== walletAddress && (
+                <button
+                  type="button"
+                  className="text-sm font-medium text-cobalt underline underline-offset-4"
+                  onClick={() => {
+                    setAddressCleared(false);
+                    update({ receiveAddress: "" });
+                  }}
+                >
+                  {t("review.useWallet")}
+                </button>
+              )}
+            </div>
           </div>
 
-          {!connected && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-line p-4">
-              <span className="text-sm text-ink-soft">{t("wallet.needed")}</span>
-              <ConnectWallet />
-            </div>
-          )}
         </section>
 
         <section className="tile flex flex-col p-6 sm:p-8">
           <dl className="divide-y divide-line">
-            {rows.map(([k, v]) => (
-              <div key={k} className="flex items-baseline justify-between gap-4 py-3">
-                <dt className="text-sm text-ink-soft">{k}</dt>
-                <dd className="figure text-right">{v}</dd>
+            {rows.map((row) => (
+              <div key={row.label} className="flex items-baseline justify-between gap-4 py-3">
+                <dt className="text-sm text-ink-soft">{row.label}</dt>
+                <dd className={row.primary ? "font-display text-4xl font-normal text-ink" : "figure text-right text-sm text-ink-soft"}>
+                  {row.value}
+                </dd>
               </div>
             ))}
           </dl>
           {USE_TX_STUB && (
             <>
-              <p className={`${badge("ember")} mt-4 self-start`}>{t("review.stub")}</p>
+              <p className={`${badge("muted")} mt-4 self-start`}>{t("review.stub")}</p>
               <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-ink-soft">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-[var(--color-ember)]"
+                  className="h-4 w-4 accent-[var(--color-cobalt)]"
                   checked={demoFail}
                   onChange={(e) => setDemoFail(e.target.checked)}
                 />
@@ -194,20 +220,28 @@ export default function ReviewPage() {
           )}
           <div className="mt-auto pt-6">
             {error && !confirmOpen && <ErrorNotice error={error} onRetry={() => setConfirmOpen(true)} />}
-            <button
-              type="button"
-              className={`${btnPrimary} mt-4 w-full py-3.5 text-base`}
-              disabled={!ready}
-              onClick={() => {
-                setChecked(false);
-                setError(undefined);
-                setConfirmOpen(true);
-              }}
-            >
-              {t("review.confirm")}
-            </button>
+            {connected ? (
+              <button
+                type="button"
+                className={`${btnPrimary} mt-4 w-full py-4 text-base`}
+                disabled={!ready}
+                onClick={() => {
+                  setChecked(false);
+                  setError(undefined);
+                  setConfirmOpen(true);
+                }}
+              >
+                {t("review.confirm")}
+              </button>
+            ) : (
+              <div className="mt-4">
+                <p className="mb-3 text-sm text-ink-soft">{t("wallet.needed")}</p>
+                <ConnectWallet block />
+              </div>
+            )}
           </div>
         </section>
+      </div>
       </div>
 
       <div className="mt-8">
@@ -218,7 +252,7 @@ export default function ReviewPage() {
 
       <Modal open={confirmOpen} onClose={() => phase === "idle" && setConfirmOpen(false)} title={t("review.modal.title")}>
         <p className={label}>{t("review.modal.asset")}</p>
-        <p className="mt-1 font-display text-4xl text-clay">
+        <p className="mt-1 font-display text-4xl font-normal text-ink">
           {formatUsd(borrow).replace("$", "")} {asset}
         </p>
         <p className="text-sm text-ink-soft">
@@ -228,10 +262,10 @@ export default function ReviewPage() {
         <p className="mt-1 break-all rounded-xl border border-line bg-bone p-3 font-mono text-base leading-relaxed">
           {address}
         </p>
-        <label className="mt-5 flex cursor-pointer items-center gap-3 font-semibold">
+        <label className="mt-5 flex cursor-pointer items-center gap-3 font-medium">
           <input
             type="checkbox"
-            className="h-5 w-5 accent-[var(--color-ember)]"
+            className="h-5 w-5 accent-[var(--color-cobalt)]"
             checked={checked}
             onChange={(e) => setChecked(e.target.checked)}
             disabled={phase !== "idle"}
