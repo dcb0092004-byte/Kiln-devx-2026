@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { encodeAbiParameters, toFunctionSelector } from "viem";
 import { AAVE_SEPOLIA_POOL, AAVE_SEPOLIA_USDC, AAVE_SEPOLIA_WETH, CIRCLE_SEPOLIA_USDC, DELIVERY_DELAYED_AFTER_MS,
   RISK_PARAMS, termsCommitment } from "@kiln/shared";
-import { appFor, MOCK_FAILURE_NONCE, MOCK_SIMULATED_NONCE, toView } from "../dist/api.js";
+import { appFor, MOCK_FAILURE_NONCE, MOCK_SIMULATED_NONCE, originAllowed, toView } from "../dist/api.js";
 import { credentials, encodeRecipient } from "../dist/cardano.js";
 import { Evm, Outbox } from "../dist/evm.js";
 import { Pipeline } from "../dist/pipeline.js";
@@ -93,6 +93,26 @@ test("mock HTTP, shared shapes, address encoding and exact risk boundary", async
   assert.ok(Math.abs(positions[0].healthFactor - 2.6) < 1e-9);
   assert.equal(encodeRecipient(terms.receiveAddress).remoteRecipient,
     "0x00000001" + credentials(terms.receiveAddress).payment);
+});
+
+test("CORS allows the configured origins and one-label wildcards only", async t => {
+  const patterns = ["https://kiln-*.vercel.app", "http://localhost:3000"];
+  assert.ok(originAllowed(patterns, "http://localhost:3000"));
+  assert.ok(originAllowed(patterns, "https://kiln-devx-2026.vercel.app"));
+  assert.ok(originAllowed(patterns, "https://kiln-git-main-team.vercel.app"));
+  assert.ok(!originAllowed(patterns, "https://kiln-.vercel.app"));
+  assert.ok(!originAllowed(patterns, "https://kiln-a.b.vercel.app"));
+  assert.ok(!originAllowed(patterns, "https://kiln-x.vercel.app.evil.example"));
+  assert.ok(!originAllowed(patterns, "http://localhost:3001"));
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const allowed = async (app, origin) => (await app.request("/health", { headers: { origin } })).headers.get("access-control-allow-origin");
+  const fallback = appFor({ conf: { ...config, mock: true }, store, ready: false });
+  assert.equal(await allowed(fallback, "http://localhost:3000"), "http://localhost:3000");
+  assert.equal(await allowed(fallback, "https://kiln-devx-2026.vercel.app"), null);
+  const hosted = appFor({ conf: { ...config, mock: true, corsOrigins: patterns }, store, ready: false });
+  assert.equal(await allowed(hosted, "https://kiln-devx-2026.vercel.app"), "https://kiln-devx-2026.vercel.app");
+  assert.equal(await allowed(hosted, "https://evil.example"), null);
 });
 
 function fakeChain() {

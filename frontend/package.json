@@ -1,0 +1,46 @@
+{
+  "name": "kiln-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "bundle-deployment": "node scripts/bundle-deployment.mjs",
+    "predev": "npm run --silent bundle-deployment",
+    "prebuild": "npm run --silent bundle-deployment",
+    "pretypecheck": "npm run --silent bundle-deployment",
+    "pretest": "npm run --silent bundle-deployment"
+  },
+  "dependencies": {
+    "@bgd-labs/aave-address-book": "^4.44.22",
+    "@kiln/shared": "file:../shared",
+    "@scure/base": "^1.2.6",
+    "kiln-off-chain": "file:../off-chain",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "viem": "^2.58.12"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/react": "^16.3.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.1",
+    "jsdom": "^25.0.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
+    "vitest": "^2.1.9"
+  },
+  "description": "Kiln frontend: borrow USDC against tADA (Intent, Compare, Risk, Review, Progress, Positions)",
+  "engines": {
+    "node": ">=22.13"
+  }
+}

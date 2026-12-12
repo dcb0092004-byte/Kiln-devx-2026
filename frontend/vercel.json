@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "npm --prefix ../shared ci && npm --prefix ../shared run build && npm --prefix ../off-chain ci && npm --prefix ../off-chain run build && npm ci",
+  "buildCommand": "NEXT_PUBLIC_USE_TX_STUB=${NEXT_PUBLIC_USE_TX_STUB:-1} NEXT_PUBLIC_SOLVER_URL=${NEXT_PUBLIC_SOLVER_URL:-https://kiln-solver.onrender.com} npm run build"
+}

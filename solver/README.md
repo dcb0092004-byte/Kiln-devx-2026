@@ -11,7 +11,7 @@ just solver-mock
 just -f solver/Justfile test
 ```
 
-Mock listens on `127.0.0.1:8787`. It uses the same five routes as real mode and accepts cross-origin requests from `http://localhost:3000`. For a test failure, use a valid terms object with nonce `fafa…fa` (16 bytes). For an explicit USDCx simulation use `fdfd…fd` (16 bytes) in Mock. Chain configuration, deployment files, and signing keys are optional in Mock.
+Mock listens on `127.0.0.1:8787`. It uses the same five routes as real mode and accepts cross-origin requests from `http://localhost:3000`. For a test failure, use a valid terms object with nonce `fafa…fa` (16 bytes). For an explicit USDCx simulation use `fdfd…fd` (16 bytes) in Mock. Chain configuration, deployment files, and signing keys are optional in Mock. To serve it from a host, set `HOST=0.0.0.0` and add the site's origin to `CORS_ORIGINS` (comma-separated; `*` stands for one DNS label, as in `https://kiln-*.vercel.app`).
 
 ## Run on the testnets
 

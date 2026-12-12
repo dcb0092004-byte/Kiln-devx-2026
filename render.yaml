@@ -1,0 +1,43 @@
+# Render Blueprint: the Kiln Solver as a free web service.
+# Create it in the Render dashboard with New > Blueprint and this repository.
+# Steps, limits and the matching Vercel setup for the frontend: docs/deploy.md.
+services:
+  - type: web
+    name: kiln-solver
+    runtime: node
+    plan: free
+    region: singapore
+    # The Solver links ../shared (a file: dependency), so the build runs from
+    # the repository root and builds shared first.
+    buildCommand: >-
+      npm --prefix shared ci && npm --prefix shared run build &&
+      npm --prefix solver ci && npm --prefix solver run build
+    startCommand: npm --prefix solver start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Render routes traffic to 0.0.0.0 and sets PORT itself.
+      - key: HOST
+        value: 0.0.0.0
+      # 1: the mock. Orders advance on a 15-second timer; no chain, no keys.
+      # The free plan has no disk, so the real Solver's SQLite orders would be
+      # lost on every restart: keep the mock here unless you add a disk.
+      - key: MOCK
+        value: "1"
+      # The frontend's origins. "*" stands for one DNS label (letters, digits
+      # and dashes), which covers the Vercel project and its preview deployments.
+      - key: CORS_ORIGINS
+        value: https://kiln-*.vercel.app,http://localhost:3000
+      - key: ADA_USD_PRICE
+        value: "0.40"
+      - key: MAX_BORROW_USDC
+        value: "100"
+      # Only for MOCK=0. Render asks for them when the Blueprint is created;
+      # leave them blank for the mock. Never commit their values.
+      - key: DEMETER_API_KEY
+        sync: false
+      - key: SEPOLIA_RPC_URL
+        sync: false
+      - key: SOLVER_EVM_PRIVATE_KEY
+        sync: false

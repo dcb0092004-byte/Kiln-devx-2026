@@ -1,0 +1,111 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+
+import { HealthGauge } from "@/components/health-gauge";
+import { MissingStep } from "@/components/missing-step";
+import { Steps } from "@/components/steps";
+import { formatAda, formatPercent, formatUsd } from "@/lib/fees";
+import { useFlow } from "@/lib/flow";
+import { useI18n } from "@/lib/i18n";
+import { dropToLiquidation, healthFactor, liquidationPrice, requiredCollateralAda } from "@/lib/risk";
+import { badge, btnGhost, btnPrimary, h1, label } from "@/lib/ui";
+import { useSolverConfig } from "@/lib/use-solver-config";
+import { amountError } from "@/lib/validate";
+
+export default function RiskPage() {
+  const { t } = useI18n();
+  const router = useRouter();
+  const { flow, hydrated, update } = useFlow();
+  const { config } = useSolverConfig();
+
+  if (!hydrated) return null;
+  if (amountError(flow.amount, config.maxBorrowUsdc) !== null || !flow.selectedMarketId) return <MissingStep />;
+
+  const borrow = Number(flow.amount);
+  const price = config.adaUsdPrice;
+  const collateral = requiredCollateralAda(borrow, price, config.maxLtv);
+  const liq = liquidationPrice(collateral, borrow, config.liquidationThreshold);
+  const drop = dropToLiquidation(price, liq);
+  const hf = healthFactor(collateral, price, borrow, config.liquidationThreshold);
+
+  const risks = [
+    { title: t("risk.r1.title"), body: t("risk.r1.body", { liq: `$${liq.toFixed(4)}`, drop: formatPercent(drop, 1) }) },
+    { title: t("risk.r2.title"), body: t("risk.r2.body") },
+    { title: t("risk.r3.title"), body: t("risk.r3.body") },
+  ];
+
+  return (
+    <div className="stagger">
+      <Steps current={2} />
+      <h1 className={h1}>{t("risk.title")}</h1>
+
+      <div className="mt-8 grid gap-5 lg:grid-cols-[1fr_1fr]">
+        <section className="tile p-6 sm:p-8">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-5">
+            <div>
+              <dt className={label}>{t("risk.collateral")}</dt>
+              <dd className="figure mt-1 text-xl">{formatAda(collateral, 0)}</dd>
+            </div>
+            <div>
+              <dt className={label}>{t("risk.borrow")}</dt>
+              <dd className="figure mt-1 text-xl">{formatUsd(borrow)}</dd>
+            </div>
+            <div>
+              <dt className={label}>{t("risk.price")}</dt>
+              <dd className="figure mt-1 flex items-center gap-2 text-xl">
+                ${price.toFixed(4)} <span className={badge("amber")}>{t("risk.simulated")}</span>
+              </dd>
+            </div>
+            <div>
+              <dt className={label}>{t("risk.liqPrice")}</dt>
+              <dd className="figure mt-1 text-xl text-clay">${liq.toFixed(4)}</dd>
+            </div>
+            <div className="col-span-2">
+              <dt className={label}>{t("risk.drop")}</dt>
+              <dd className="figure mt-1 font-display text-5xl">{formatPercent(drop, 1)}</dd>
+            </div>
+          </dl>
+          <div className="mt-8">
+            <HealthGauge hf={hf} label={t("risk.hf")} />
+          </div>
+        </section>
+
+        <section className="space-y-3">
+          {risks.map((r, i) => (
+            <article key={r.title} className="tile flex gap-4 p-5">
+              <span className="font-display text-3xl leading-none text-ember">{i + 1}</span>
+              <div>
+                <h2 className="font-semibold">{r.title}</h2>
+                <p className="mt-1 text-sm leading-relaxed text-ink-soft">{r.body}</p>
+              </div>
+            </article>
+          ))}
+          <label className="tile flex cursor-pointer items-center gap-3 p-5 font-semibold">
+            <input
+              type="checkbox"
+              className="h-5 w-5 accent-[var(--color-ember)]"
+              checked={flow.riskAccepted === true}
+              onChange={(e) => update({ riskAccepted: e.target.checked })}
+            />
+            {t("risk.accept")}
+          </label>
+        </section>
+      </div>
+
+      <div className="mt-8 flex items-center justify-between">
+        <button type="button" className={btnGhost} onClick={() => router.push("/compare")}>
+          ← {t("common.back")}
+        </button>
+        <button
+          type="button"
+          className={btnPrimary}
+          disabled={flow.riskAccepted !== true}
+          onClick={() => router.push("/review")}
+        >
+          {t("risk.next")} →
+        </button>
+      </div>
+    </div>
+  );
+}

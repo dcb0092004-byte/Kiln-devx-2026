@@ -1,0 +1,28 @@
+# Frontend component (leo): Next.js app for the Kiln borrow flow.
+# Part of kiln
+#
+# Depends on ../shared (@kiln/shared) and ../off-chain (kiln-off-chain, which
+# builds the lock transaction in the browser); _install builds both first.
+# Settings: copy .env.example to .env.local.
+
+_install:
+    @just -f ../shared/Justfile build
+    @just -f ../off-chain/Justfile build
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+# Production build (.next/).
+build: _install
+    @npm run --silent build
+
+# Type check, lint and unit tests.
+test: _install
+    @npm run --silent typecheck
+    @npm run --silent lint
+    @npm run --silent test
+
+# Dev server on http://localhost:3000. Run `just solver-mock` beside it.
+dev: _install
+    npm run dev
+
+clean:
+    @rm -rf node_modules .next lib/deployment.generated.ts tsconfig.tsbuildinfo

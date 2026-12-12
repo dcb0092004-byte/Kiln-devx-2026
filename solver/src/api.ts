@@ -12,7 +12,7 @@ import type { Order, Store } from "./store.js";
 export const MOCK_FAILURE_NONCE = "fa".repeat(16);
 export const MOCK_SIMULATED_NONCE = "fd".repeat(16);
 type Options = {
-  conf: Pick<Config, "mock" | "adaPriceBase" | "maxBorrowBase" | "publicConfig" | "bridgeFee">;
+  conf: Pick<Config, "mock" | "adaPriceBase" | "maxBorrowBase" | "publicConfig" | "bridgeFee"> & Partial<Pick<Config, "corsOrigins">>;
   store: Store;
   ready: boolean;
   clock?: () => number;
@@ -92,9 +92,20 @@ function parseOrder(body: unknown, conf: Options["conf"]) {
   return { id: body.lockTxHash.toLowerCase(), terms, commitment: termsCommitment(terms) };
 }
 
+/** An exact origin, or a pattern whose "*" stands for one DNS label (https://kiln-*.vercel.app). */
+export function originAllowed(patterns: string[], origin: string) {
+  return patterns.some(pattern => {
+    if (!pattern.includes("*")) return pattern === origin;
+    const [head, tail] = pattern.split("*", 2);
+    if (origin.length < head.length + tail.length || !origin.startsWith(head) || !origin.endsWith(tail)) return false;
+    return /^[a-z0-9-]+$/i.test(origin.slice(head.length, origin.length - tail.length));
+  });
+}
+
 export function appFor({ conf, store, ready, clock = Date.now }: Options) {
   const app = new Hono();
-  app.use("*", cors({ origin: FRONTEND_DEV_ORIGIN }));
+  const origins = conf.corsOrigins ?? [FRONTEND_DEV_ORIGIN];
+  app.use("*", cors({ origin: origin => originAllowed(origins, origin) ? origin : null }));
   const err = (code: ErrorCode, message: string) => ({ error: { code, message } });
   app.get(API_ROUTES.health, c => c.json({ ok: true as const, mock: conf.mock }));
   app.get(API_ROUTES.config, c => c.json(conf.publicConfig));
