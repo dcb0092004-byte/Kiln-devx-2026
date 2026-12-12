@@ -40,7 +40,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <FieldRings />
         <Providers>
           <Header />
-          <main className="relative z-10 mx-auto w-full max-w-[1160px] flex-1 px-4 pb-20 pt-3 sm:px-6">{children}</main>
+          <main className="relative z-10 mx-auto w-full max-w-[1160px] flex-1 px-4 pb-20 pt-3 sm:px-6 lg:pt-2 lg:pb-3 compact:py-1">{children}</main>
           <Footer />
         </Providers>
       </body>

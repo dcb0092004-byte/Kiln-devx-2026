@@ -1,6 +1,6 @@
 "use client";
 
-import { KilnError, type OrderView, type Stage } from "@kiln/shared";
+import { fromBaseUnits, KilnError, type OrderView, type Stage } from "@kiln/shared";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -100,7 +100,7 @@ export function ProgressView() {
       )}
 
       {order && (
-        <ol className="relative mt-8 space-y-4">
+        <ol className="relative mt-8 lg:mt-4 lg:space-y-3 compact:mt-2 compact:space-y-2 space-y-4">
           <span className="absolute bottom-8 left-[27px] top-8 w-px bg-line" aria-hidden />
           {order.stages.map((s) => (
             <StageRow key={s.name} stage={s} now={now} />
@@ -110,8 +110,14 @@ export function ProgressView() {
       {!order && !error && <div className="tile mt-8 h-72 animate-pulse" />}
 
       {done && (
-        <div className="tile mt-8 flex flex-wrap items-center justify-between gap-4 p-6">
-          <p className="font-display text-2xl font-normal text-ink">{t("progress.done")}</p>
+        <div className="tile mt-8 lg:mt-4 lg:py-4 compact:mt-2 compact:py-2 flex flex-wrap items-center justify-between gap-4 p-6">
+          <div>
+            <p className="font-display text-2xl font-normal text-ink">{t("progress.done")}</p>
+            {order && <p className="text-sm text-ink-soft">
+              {fromBaseUnits(order.terms.borrowAmount)} {t(order.terms.receiveChain === "cardano-preprod" ? "review.receiveCardano" : "review.receiveSepolia")}
+              {" · "}<span className="figure" title={order.terms.receiveAddress}>{shortAddress(order.terms.receiveAddress)}</span>
+            </p>}
+          </div>
           {order?.priceDrop && <Link href={`/simulate/${order.id}`} className={btnPrimary}>
             {t(order.priceDrop.topUpTxHash ? "drop.replay" : "drop.open")} →
           </Link>}
@@ -143,7 +149,7 @@ function StageRow({ stage, now }: { stage: Stage; now?: number }) {
   } as const;
   const waiting = stage.state === "submitted";
   return (
-    <li className="tile relative flex gap-5 p-5 sm:p-6">
+    <li className="tile relative flex gap-5 p-5 sm:p-6 lg:py-4 compact:py-2.5">
       <span className={`relative z-10 mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${DOT[stage.state]}`}>
         {stage.state === "confirmed" && <span className="text-[11px] font-medium text-paper">✓</span>}
         {stage.state === "failed" && <span className="text-[11px] font-medium text-paper">!</span>}

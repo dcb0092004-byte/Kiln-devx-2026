@@ -1,11 +1,12 @@
 "use client";
 
-import type { Market } from "@kiln/shared";
+import { RECEIVE_ASSET_FOR, type Market } from "@kiln/shared";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { MissingStep } from "@/components/missing-step";
 import { Steps } from "@/components/steps";
+import { ETA_MINUTES } from "@/lib/delivery";
 import { formatPercent, userApr } from "@/lib/fees";
 import { useFlow } from "@/lib/flow";
 import { useI18n } from "@/lib/i18n";
@@ -28,6 +29,7 @@ export default function ComparePage() {
   const { config, offline } = useSolverConfig();
   const { flow, hydrated, update } = useFlow();
   const [markets, setMarkets] = useState<Market[] | null>(null);
+  const [showReferences, setShowReferences] = useState(false);
   const [sort, setSort] = useState<Sort>("apr");
 
   useEffect(() => {
@@ -51,6 +53,9 @@ export default function ComparePage() {
   if (!config) return <p role="status">{t(offline ? "common.solverOffline" : "protect.wait")}</p>;
   if (hydrated && (!flow.mode || !flow.amount || (flow.mode === "protected" && !flow.quote?.selected))) return <MissingStep />;
 
+  const references = rows.filter(m => !isSelectable(m)).length;
+  const expanded = showReferences || rows.length === references;
+  const visible = expanded ? rows : rows.filter(isSelectable);
   const selected = rows.find((m) => m.id === flow.selectedMarketId && isSelectable(m));
 
   return (
@@ -61,7 +66,7 @@ export default function ComparePage() {
           <h1 className={h1}>{t("compare.title")}</h1>
           <p className="mt-3 max-w-xl text-ink-soft">{t("compare.lead")}</p>
         </div>
-        <div className="flex gap-2" role="group" aria-label="Sort">
+        {expanded && references > 0 && <div className="flex gap-2" role="group">
           {(["apr", "time"] as const).map((s) => (
             <button
               key={s}
@@ -73,10 +78,10 @@ export default function ComparePage() {
               {t(s === "apr" ? "compare.sortApr" : "compare.sortTime")}
             </button>
           ))}
-        </div>
+        </div>}
       </div>
 
-      <div className="tile mt-8 overflow-x-auto">
+      <div id="markets" className="tile mt-8 lg:mt-5 overflow-x-auto">
         <table className="w-full text-left text-sm max-md:block">
           <thead className="max-md:sr-only">
             <tr className="border-b border-line text-xs text-ink-soft">
@@ -96,7 +101,7 @@ export default function ComparePage() {
                 </td>
               </tr>
             )}
-            {rows.map((m) => {
+            {visible.map((m) => {
               const selectable = isSelectable(m);
               const active = m.id === flow.selectedMarketId && selectable;
               const tag = marketLabel(m);
@@ -133,10 +138,10 @@ export default function ComparePage() {
                     </span>
                     {selectable && <span className="block text-[11px]">{formatPercent(m.borrowApr)} + {formatPercent(config.spreadApr)}</span>}
                   </td>
-                  <td className="figure text-right md:px-3 md:py-4">{t("compare.minutes", { n: m.estMinutes })}</td>
+                  <td className="figure text-right md:px-3 md:py-4">{t("compare.minutes", { n: selectable && flow.receiveChain ? ETA_MINUTES[flow.receiveChain] : m.estMinutes })}</td>
                   <td className="md:px-3 md:py-4">
                     <span className="mr-1 text-xs text-ink-soft md:hidden">{t("compare.receive")}</span>
-                    {m.receiveAssets.length > 0 ? m.receiveAssets.join(" / ") : "—"}
+                    {selectable && flow.receiveChain ? RECEIVE_ASSET_FOR[flow.receiveChain] : m.receiveAssets.length > 0 ? m.receiveAssets.join(" / ") : "—"}
                   </td>
                   <td className="max-md:text-right md:px-5 md:py-4">
                     <span className={badge(LABEL_TONE[tag])}>
@@ -154,8 +159,12 @@ export default function ComparePage() {
       </div>
       <p className="mt-3 text-xs text-ink-soft">{t("compare.aprNote", { spread: formatPercent(config.spreadApr) })}</p>
 
+      {references > 0 && references < rows.length && <button type="button" aria-controls="markets" aria-expanded={expanded}
+        onClick={() => setShowReferences(!expanded)} className="mt-2 min-h-10 text-sm text-cobalt underline underline-offset-4">
+        {t(expanded ? "compare.less" : "compare.more", { count: references })} {expanded ? "−" : "+"}
+      </button>}
       <div className="mt-8 flex items-center justify-between gap-4">
-        <button type="button" className={btnGhost} onClick={() => router.push(flow.mode === "protected" ? "/strategy" : "/")}>
+        <button type="button" className={btnGhost} onClick={() => router.push(flow.mode === "protected" || flow.savedQuote ? "/strategy" : "/")}>
           ← {t("common.back")}
         </button>
         <div className="flex items-center gap-4">

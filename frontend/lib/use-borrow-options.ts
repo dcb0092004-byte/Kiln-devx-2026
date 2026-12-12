@@ -40,7 +40,7 @@ export function useBorrowOptions() {
   const cap = bridge ? Math.min(Number(limit ?? 0), config.maxBorrowUsdc) : config.maxBorrowUsdc;
   const error = amountError(amount, cap);
   const balance = funds === null ? null : funds?.toString();
-  const quote = flow.quote;
+  const quote = flow.mode === "standard" ? flow.savedQuote : flow.quote;
   const options = !error && quote && balance === quote.balance && owner === quote.owner &&
     quote.intent?.borrowUsdc === amount && quote.intent.receiveChain === chain ? strategies(quote, config) : [];
   const selected = options.find(option => option.id === quote?.selected);

@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Preserve touch spacing on mobile. Short desktop windows use tighter gutters. */
+@custom-variant compact (@media (width >= 64rem) and (height <= 47rem));
+
 /* Kiln: porcelain field #182a46, pale glaze text. Cinnabar stays pale on dark pages.
    The amount card is a light surface and does not use these tokens for its text. */
 @theme {

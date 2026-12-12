@@ -86,6 +86,10 @@ it("only plans on request and invalidates the selected collateral split after an
   expect(compare.disabled).toBe(false);
   expect(view.getByText("530 tADA")).toBeTruthy();
   expect(view.getByText("67.950552 tADA")).toBeTruthy();
+  expect(view.getByText(/33\.85 tADA upfront, \+2\.2 percentage points/)).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: /Compare risk details/ }));
+  expect(view.getAllByText("Liquidation price")).toHaveLength(3);
+  fireEvent.click(view.getByRole("button", { name: /Hide risk details/ }));
   fireEvent.click(compare);
   expect(push).toHaveBeenLastCalledWith("/compare");
 
@@ -130,4 +134,36 @@ it("blocks a saved strategy if the Cardano delivery limit falls below the loan",
   await view.findByText(/up to 10 USDCx/);
   expect(view.queryByRole("button", { name: /Compare markets/ })).toBeNull();
   expect(view.getByRole("link", { name: /Edit request/ }).getAttribute("href")).toBe("/");
+});
+
+it("keeps a draft for Back without applying protection to a standard loan", async () => {
+  const request = vi.fn(async () => Response.json({
+    proposal: { recommended: "balanced", buffers: { liquid: 0, balanced: 6, cautious: 15 } },
+  }));
+  vi.stubGlobal("fetch", request);
+  const saved = () => JSON.parse(sessionStorage.getItem("kiln.flow.v1")!);
+  const view = page();
+  fireEvent.change(view.getByRole("textbox"), { target: { value: "50" } });
+  fireEvent.click(view.getByRole("button", { name: /Generate strategies/ }));
+  await view.findByRole("button", { name: /View strategies/ });
+  view.rerender(screen(<StrategyPage />));
+  fireEvent.click(view.getByText("DeepSeek pick"));
+  fireEvent.click(view.getByRole("button", { name: /Continue with standard borrowing/ }));
+  expect(push).toHaveBeenLastCalledWith("/compare");
+  expect(saved().mode).toBe("standard");
+  expect(saved().quote).toBeUndefined();
+  view.unmount();
+
+  const back = render(screen(<StrategyPage />));
+  expect((back.getByRole("radio", { name: /Balanced/ }) as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(back.getByRole("button", { name: /Compare markets/ }));
+  expect(saved().mode).toBe("protected");
+  expect(saved().quote.selected).toBe("balanced");
+  expect(saved().riskAccepted).toBe(false);
+  fireEvent.click(back.getByRole("button", { name: /Continue with standard borrowing/ }));
+  back.rerender(screen());
+  fireEvent.click(back.getByLabelText("90 days"));
+  expect(saved().savedQuote).toBeUndefined();
+  expect(back.queryByText(/View strategies/)).toBeNull();
+  expect(request).toHaveBeenCalledTimes(1);
 });

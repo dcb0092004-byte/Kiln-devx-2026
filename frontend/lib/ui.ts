@@ -9,7 +9,7 @@ export const input =
   "w-full rounded-xl border border-line bg-paper px-4 py-3 text-ink outline-none transition " +
   "placeholder:text-ink-soft/60 focus:border-cobalt focus:ring-4 focus:ring-cobalt/15";
 export const label = "text-xs font-medium text-ink-soft";
-export const h1 = "font-display text-4xl font-normal leading-[1.08] tracking-tight sm:text-5xl";
+export const h1 = "font-display text-4xl font-normal leading-[1.08] tracking-tight sm:text-5xl lg:text-4xl compact:text-3xl";
 
 export const badgeTone = {
   ink: "border-ink/15 bg-ink/5 text-ink",

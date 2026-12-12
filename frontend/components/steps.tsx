@@ -8,7 +8,7 @@ export function Steps({ current, className = "mb-8" }: { current: typeof STEPS[n
   const { t } = useI18n();
   const index = STEPS.indexOf(current);
   return (
-    <nav aria-label={t("steps.nav")} className={className}>
+    <nav aria-label={t("steps.nav")} className={`${className} lg:mb-4 compact:mb-2.5`}>
       <ol className="flex items-center justify-between md:justify-start">
         {STEPS.map((key, i) => {
           const state = i < index ? "done" : i === index ? "now" : "next";

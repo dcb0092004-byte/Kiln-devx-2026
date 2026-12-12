@@ -37,7 +37,9 @@ export default function RiskPage() {
 
   const risks = [
     { title: t("risk.r1.title"), body: t("risk.r1.body", { liq: `$${liq.toFixed(4)}`, drop: formatPercent(drop, 1), threshold: formatPercent(config.liquidationThreshold, 0) }) },
-    { title: t("risk.r2.title"), body: t("risk.r2.body") },
+    flow.receiveChain === "cardano-preprod"
+      ? { title: t("risk.r2.title"), body: t("risk.r2.body") }
+      : { title: t("risk.direct.title"), body: t("risk.direct.body") },
     { title: t("risk.r3.title"), body: t("risk.r3.body") },
   ];
 
@@ -46,10 +48,10 @@ export default function RiskPage() {
       <Steps current="risk" />
       <h1 className={h1}>{t("risk.title")}</h1>
 
-      {strategy && <p className="mt-3 text-cobalt">{t(`plan.${strategy.id}`)} · {t("protect.grant")} {formatAda(Number(strategy.reserve) / 1e6, 6)}</p>}
-      <div className="mt-8 grid gap-5 lg:grid-cols-[1fr_1fr]">
-        <section className="tile border-l-2 border-l-cinnabar p-6 sm:p-8">
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-5">
+      {strategy && <p className="mt-3 lg:mt-2 compact:mt-1 text-cobalt">{t(`plan.${strategy.id}`)} · {t("protect.grant")} {formatAda(Number(strategy.reserve) / 1e6, 6)}</p>}
+      <div className="mt-8 lg:mt-4 compact:mt-2 grid gap-5 lg:grid-cols-[1fr_1fr]">
+        <section className="tile border-l-2 border-l-cinnabar p-6 sm:p-8 lg:p-5 compact:py-3">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-5 lg:gap-y-4 compact:gap-y-2">
             <div>
               <dt className={label}>{t("risk.collateral")}</dt>
               <dd className="figure mt-1 text-xl">{formatAda(collateral, 0)}</dd>
@@ -70,25 +72,25 @@ export default function RiskPage() {
             </div>
             <div className="col-span-2">
               <dt className={label}>{t("risk.drop")}</dt>
-              <dd className="figure mt-1 font-display text-5xl">{formatPercent(drop, 1)}</dd>
+              <dd className="figure mt-1 font-display text-5xl compact:text-4xl">{formatPercent(drop, 1)}</dd>
             </div>
           </dl>
-          <div className="mt-8">
+          <div className="mt-8 lg:mt-4 compact:mt-2">
             <HealthGauge hf={hf} label={t("risk.hf")} />
           </div>
         </section>
 
-        <section className="space-y-3">
+        <section className="space-y-3 compact:space-y-2">
           {risks.map((r, i) => (
-            <article key={r.title} className="tile flex gap-4 p-5">
+            <article key={r.title} className="tile flex gap-4 p-5 lg:py-3 compact:py-2">
               <span className="font-display text-3xl font-normal leading-none text-ink">{i + 1}</span>
               <div>
                 <h2 className="font-medium">{r.title}</h2>
-                <p className="mt-1 text-sm leading-relaxed text-ink-soft">{r.body}</p>
+                <p className="mt-1 text-sm leading-relaxed lg:leading-normal compact:leading-snug text-ink-soft">{r.body}</p>
               </div>
             </article>
           ))}
-          <label className="tile flex cursor-pointer items-center gap-3 p-5 font-medium">
+          <label className="tile flex cursor-pointer items-center gap-3 p-5 lg:py-4 compact:py-2.5 font-medium">
             <input
               type="checkbox"
               className="h-5 w-5 accent-[var(--color-cinnabar)]"
@@ -100,7 +102,7 @@ export default function RiskPage() {
         </section>
       </div>
 
-      <div className="mt-8 flex items-center justify-between">
+      <div className="mt-8 flex lg:mt-4 compact:mt-2 items-center justify-between">
         <button type="button" className={btnGhost} onClick={() => router.push("/compare")}>
           ← {t("common.back")}
         </button>

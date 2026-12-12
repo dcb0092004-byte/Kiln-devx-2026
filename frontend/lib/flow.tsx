@@ -14,6 +14,8 @@ export type FlowState = {
   /** USDC, as typed ("25" or "25.5"). */
   amount: string;
   quote?: Quote;
+  /** Inactive while borrowing without protection. Revalidate before restoring. */
+  savedQuote?: Quote;
   mode?: "protected" | "standard";
   marketSample?: boolean;
   riskPreference?: Profile;
