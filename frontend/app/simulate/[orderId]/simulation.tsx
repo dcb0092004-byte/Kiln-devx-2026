@@ -21,7 +21,7 @@ export function Simulation() {
   const { t } = useI18n();
   return <div className="stagger">
     <div className="flex items-center justify-between gap-2 text-sm text-ink-soft">
-      <Link className="font-semibold hover:text-ember" href="/positions">← {t("positions.title")}</Link>
+      <Link className="font-semibold hover:text-cobalt" href="/positions">← {t("positions.title")}</Link>
       <span className="figure text-xs">{t("progress.order")} {shortAddress(orderId, 8)}</span>
     </div>
     <h1 className={`${h1} mt-7`}>{t("drop.title")}</h1>
@@ -105,12 +105,12 @@ function Scenario({ order, demo, offline, refresh }: {
       <Preview key={state} demo={demo} loan={loan} collateral={order.terms.collateralLovelace} />
       <section className="tile space-y-5 p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
-          <span className={badge(finished ? "glaze" : "ember")}>{t("drop.chain")}</span>
+          <span className={badge(finished ? "cobalt" : "muted")}>{t("drop.chain")}</span>
           <span className="figure text-sm">{fromBaseUnits(order.terms.borrowAmount)} USDC</span>
         </div>
         <div>
           <h2 className={label}>{t("drop.reserve")}</h2>
-          <p className="figure mt-2 break-words text-2xl text-clay">{reserve}</p>
+          <p className="figure mt-2 break-words text-2xl text-cobalt">{reserve}</p>
         </div>
         <dl className="space-y-3 border-y border-line py-4 text-sm">
           <div className="flex flex-wrap justify-between gap-2"><dt>{t("drop.trigger")}</dt><dd className="font-semibold">{t("drop.when")}</dd></div>
@@ -119,8 +119,8 @@ function Scenario({ order, demo, offline, refresh }: {
           </div>
         </dl>
         <div role="status" className="space-y-2">
-          <p className={`font-semibold ${finished ? "text-glaze" : ""}`}>
-            {running && <span className="mr-3 inline-block size-2 animate-ember rounded-full bg-ember" />}
+          <p className={`font-semibold ${finished ? "text-cobalt" : ""}`}>
+            {running && <span className="mr-3 inline-block size-2 motion-safe:animate-pulse rounded-full bg-cobalt" />}
             {t(`drop.${state}`)}
           </p>
           <p className="text-sm leading-relaxed text-ink-soft">{finished ? t("drop.done", { amount: reserve }) :
@@ -178,11 +178,11 @@ function Preview({ demo, loan, collateral }: { demo: PriceDrop; loan: number; co
       {stages.map(({ name, price, amount }, i) => {
         const value = healthFactor(amount, price, loan);
         const active = i === step;
-        const tone = value < 1 ? "border-danger/50 bg-danger-soft text-danger" : "border-glaze/50 bg-glaze-soft text-glaze";
+        const tone = value < 1 ? "border-danger/50 bg-danger-soft text-danger" : "border-cobalt/50 bg-cobalt-soft text-cobalt";
         return <button key={name} type="button" aria-pressed={active} onClick={() => { setPlay(0); setStep(i); }}
-          className={`flex flex-col justify-between gap-3 rounded-xl border px-2 py-3 text-left transition sm:p-4 ${active ? tone : "border-line text-ink-soft hover:border-ink"}`}>
+          className={`flex min-w-0 flex-col justify-between gap-3 rounded-xl wrap-anywhere border px-2 py-3 text-left transition sm:p-4 ${active ? tone : "border-line text-ink-soft hover:border-ink"}`}>
           <span className="text-xs font-semibold sm:text-sm">{t(name)}</span>
-          <span className="figure text-base font-semibold sm:text-2xl">{value.toFixed(i === 2 ? 2 : 3)}</span>
+          <span className="figure text-sm font-medium sm:text-2xl">{value.toFixed(i === 2 ? 2 : 3)}</span>
         </button>;
       })}
     </div>

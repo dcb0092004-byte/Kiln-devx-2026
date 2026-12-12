@@ -140,7 +140,7 @@ export default function ReviewPage() {
       <Steps current={3} />
       <h1 className={h1}>{t("review.title")}</h1>
 
-      {strategy && <p className="mt-3 text-glaze">{t(`plan.${strategy.id}`)} · {t("protect.grant")} {formatAda(Number(strategy.reserve) / 1e6, 6)}</p>}
+      {strategy && <p className="mt-3 text-cobalt">{t(`plan.${strategy.id}`)} · {t("protect.grant")} {formatAda(Number(strategy.reserve) / 1e6, 6)}</p>}
       {stale && !flow.pending &&
         <button type="button" className={btnGhost} onClick={() => router.push("/")}>{t("plan.refresh")} →</button>}
       <div className="mt-8 grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
@@ -171,16 +171,16 @@ export default function ReviewPage() {
             </p>
           </div>
 
-          {protection && <section className="rounded-xl border border-glaze/30 bg-glaze-soft/50 p-4">
+          {protection && <section className="rounded-xl border border-cobalt/30 bg-cobalt-soft/50 p-4">
             <h2 className={label}>{t("protect.title")}</h2>
             <Reserve {...protection} collateral={collateral} borrow={borrow} fee={fee} />
             <label className="mt-3 flex items-center gap-2 font-semibold">
-              <input id="protect" type="checkbox" className="size-5 accent-[var(--color-glaze)]" disabled={!!flow.pending}
+              <input id="protect" type="checkbox" className="size-5 accent-[var(--color-cobalt)]" disabled={!!flow.pending}
                 checked={protect} onChange={e => setProtect(e.target.checked)} />
               {t("protect.enable")}
             </label>
           </section>}
-          {low && <p className="text-sm text-clay">{t("protect.low")}</p>}
+          {low && <p className="text-sm text-cinnabar">{t("protect.low")}</p>}
           {!connected && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-line p-4">
               <span className="text-sm text-ink-soft">{t("wallet.needed")}</span>
@@ -200,11 +200,11 @@ export default function ReviewPage() {
           </dl>
           {USE_TX_STUB && (
             <>
-              <p className={`${badge("ember")} mt-4 self-start`}>{t("review.stub")}</p>
+              <p className={`${badge("cobalt")} mt-4 self-start`}>{t("review.stub")}</p>
               <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-ink-soft">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-[var(--color-ember)]"
+                  className="h-4 w-4 accent-[var(--color-cobalt)]"
                   checked={demoFail}
                   onChange={(e) => setDemoFail(e.target.checked)}
                 />
@@ -242,7 +242,7 @@ export default function ReviewPage() {
 
       <Modal open={confirmOpen} onClose={() => phase === "idle" && setConfirmOpen(false)} title={t("review.modal.title")}>
         <p className={label}>{t("review.modal.asset")}</p>
-        <p className="mt-1 font-display text-4xl text-clay">
+        <p className="mt-1 font-display text-4xl text-ink">
           {formatUsd(borrow).replace("$", "")} {asset}
         </p>
         <p className="text-sm text-ink-soft">
@@ -256,7 +256,7 @@ export default function ReviewPage() {
         <label className="mt-5 flex cursor-pointer items-center gap-3 font-semibold">
           <input
             type="checkbox"
-            className="h-5 w-5 accent-[var(--color-ember)]"
+            className="h-5 w-5 shrink-0 accent-[var(--color-cobalt)]"
             checked={checked}
             onChange={(e) => setChecked(e.target.checked)}
             disabled={phase !== "idle"}
@@ -268,7 +268,7 @@ export default function ReviewPage() {
             <ErrorNotice error={error} />
           </div>
         )}
-        <div className="mt-6 flex justify-end gap-2">
+        <div className="mt-6 flex flex-wrap justify-end gap-2">
           <button type="button" className={btnGhost} onClick={() => setConfirmOpen(false)} disabled={phase !== "idle"}>
             {t("review.modal.cancel")}
           </button>

@@ -46,9 +46,9 @@ export default function RiskPage() {
       <Steps current={2} />
       <h1 className={h1}>{t("risk.title")}</h1>
 
-      {strategy && <p className="mt-3 text-glaze">{t(`plan.${strategy.id}`)} · {t("protect.grant")} {formatAda(Number(strategy.reserve) / 1e6, 6)}</p>}
+      {strategy && <p className="mt-3 text-cobalt">{t(`plan.${strategy.id}`)} · {t("protect.grant")} {formatAda(Number(strategy.reserve) / 1e6, 6)}</p>}
       <div className="mt-8 grid gap-5 lg:grid-cols-[1fr_1fr]">
-        <section className="tile p-6 sm:p-8">
+        <section className="tile border-l-2 border-l-cinnabar p-6 sm:p-8">
           <dl className="grid grid-cols-2 gap-x-6 gap-y-5">
             <div>
               <dt className={label}>{t("risk.collateral")}</dt>
@@ -60,13 +60,13 @@ export default function RiskPage() {
             </div>
             <div>
               <dt className={label}>{t("risk.price")}</dt>
-              <dd className="figure mt-1 flex items-center gap-2 text-xl">
-                ${price.toFixed(4)} <span className={badge("amber")}>{t("risk.simulated")}</span>
+              <dd className="figure mt-1 flex flex-wrap items-center gap-2 text-xl">
+                ${price.toFixed(4)} <span className={badge("muted")}>{t("risk.simulated")}</span>
               </dd>
             </div>
             <div>
               <dt className={label}>{t("risk.liqPrice")}</dt>
-              <dd className="figure mt-1 text-xl text-clay">${liq.toFixed(4)}</dd>
+              <dd className="figure mt-1 text-xl text-cinnabar">${liq.toFixed(4)}</dd>
             </div>
             <div className="col-span-2">
               <dt className={label}>{t("risk.drop")}</dt>
@@ -81,17 +81,17 @@ export default function RiskPage() {
         <section className="space-y-3">
           {risks.map((r, i) => (
             <article key={r.title} className="tile flex gap-4 p-5">
-              <span className="font-display text-3xl leading-none text-ember">{i + 1}</span>
+              <span className="font-display text-3xl font-normal leading-none text-ink">{i + 1}</span>
               <div>
-                <h2 className="font-semibold">{r.title}</h2>
+                <h2 className="font-medium">{r.title}</h2>
                 <p className="mt-1 text-sm leading-relaxed text-ink-soft">{r.body}</p>
               </div>
             </article>
           ))}
-          <label className="tile flex cursor-pointer items-center gap-3 p-5 font-semibold">
+          <label className="tile flex cursor-pointer items-center gap-3 p-5 font-medium">
             <input
               type="checkbox"
-              className="h-5 w-5 accent-[var(--color-ember)]"
+              className="h-5 w-5 accent-[var(--color-cinnabar)]"
               checked={flow.riskAccepted === true}
               onChange={(e) => update({ riskAccepted: e.target.checked, acceptedPrice: config.adaUsdPrice })}
             />

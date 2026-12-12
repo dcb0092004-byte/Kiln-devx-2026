@@ -14,9 +14,9 @@ import { useSolverConfig } from "@/lib/use-solver-config";
 import { badge, type BadgeTone, btnGhost, btnPrimary, h1 } from "@/lib/ui";
 
 const LABEL_TONE: Record<MarketLabel, BadgeTone> = {
-  live: "glaze",
+  live: "cobalt",
   "mainnet-reference": "ink",
-  sample: "amber",
+  sample: "muted",
   soon: "muted",
 };
 
@@ -77,18 +77,18 @@ export default function ComparePage() {
       </div>
 
       <div className="tile mt-8 overflow-x-auto">
-        <table className="w-full min-w-[640px] text-left text-sm">
-          <thead>
-            <tr className="border-b border-line text-xs uppercase tracking-[0.12em] text-ink-soft">
-              <th className="px-5 py-3 font-semibold">{t("compare.protocol")}</th>
-              <th className="px-3 py-3 font-semibold">{t("compare.chain")}</th>
-              <th className="px-3 py-3 text-right font-semibold">{t("compare.apr")}</th>
-              <th className="px-3 py-3 text-right font-semibold">{t("compare.time")}</th>
-              <th className="px-3 py-3 font-semibold">{t("compare.receive")}</th>
-              <th className="px-5 py-3 font-semibold">{t("compare.source")}</th>
+        <table className="w-full text-left text-sm max-md:block">
+          <thead className="max-md:sr-only">
+            <tr className="border-b border-line text-xs text-ink-soft">
+              <th className="px-5 py-3 font-medium">{t("compare.protocol")}</th>
+              <th className="px-3 py-3 font-medium">{t("compare.chain")}</th>
+              <th className="px-3 py-3 text-right font-medium">{t("compare.apr")}</th>
+              <th className="px-3 py-3 text-right font-medium">{t("compare.time")}</th>
+              <th className="px-3 py-3 font-medium">{t("compare.receive")}</th>
+              <th className="px-5 py-3 font-medium">{t("compare.source")}</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-md:block">
             {markets === null && (
               <tr>
                 <td colSpan={6} className="px-5 py-10 text-center text-ink-soft">
@@ -104,37 +104,41 @@ export default function ComparePage() {
                 <tr
                   key={m.id}
                   onClick={() => selectable && update({ selectedMarketId: m.id, marketApr: m.borrowApr, marketSample: tag === "sample", riskAccepted: false })}
-                  className={`border-b border-line/70 last:border-0 ${
-                    selectable ? "cursor-pointer hover:bg-ember-soft/40" : "text-ink-soft"
-                  } ${active ? "bg-ember-soft/60" : ""}`}
+                  className={`border-b border-line/70 last:border-0 max-md:grid max-md:grid-cols-2 max-md:items-center max-md:gap-3 max-md:p-4 ${
+                    selectable ? "cursor-pointer hover:bg-ink/5" : "text-ink-soft"
+                  } ${active ? "bg-ink/10 shadow-[inset_3px_0_0_0_var(--color-ink)]" : ""}`}
                 >
-                  <td className="px-5 py-4">
+                  <td className="md:px-5 md:py-4">
                     <label className={`flex items-center gap-3 ${selectable ? "cursor-pointer" : ""}`}>
                       <input
                         type="radio"
                         name="market"
-                        className="h-4 w-4 accent-[var(--color-ember)]"
+                        className="h-4 w-4 accent-[var(--color-cobalt)]"
                         aria-label={`${m.protocol} ${m.asset}, ${m.chain}`}
                         disabled={!selectable}
                         checked={active}
                         onChange={() => update({ selectedMarketId: m.id, marketApr: m.borrowApr, marketSample: tag === "sample", riskAccepted: false })}
                       />
                       <span>
-                        <span className="block font-semibold text-ink">{m.protocol}</span>
+                        <span className={`block font-medium ${selectable ? "text-ink" : ""}`}>{m.protocol}</span>
                         <span className="text-xs">{m.asset}</span>
                       </span>
                     </label>
                   </td>
-                  <td className="px-3 py-4">{m.chain}</td>
-                  <td className="figure px-3 py-4 text-right">
-                    <span className={selectable ? "text-base font-semibold text-ink" : ""}>
+                  <td className="max-md:row-start-2 md:px-3 md:py-4">{m.chain}</td>
+                  <td className="figure text-right max-md:col-start-2 max-md:row-start-1 md:px-3 md:py-4">
+                    <span className="block font-sans text-xs text-ink-soft md:hidden">{t("compare.apr")}</span>
+                    <span className={selectable ? "text-base font-medium text-ink" : ""}>
                       {formatPercent(selectable ? userApr(m.borrowApr, config.spreadApr) : m.borrowApr)}
                     </span>
                     {selectable && <span className="block text-[11px]">{formatPercent(m.borrowApr)} + {formatPercent(config.spreadApr)}</span>}
                   </td>
-                  <td className="figure px-3 py-4 text-right">{t("compare.minutes", { n: m.estMinutes })}</td>
-                  <td className="px-3 py-4">{m.receiveAssets.length > 0 ? m.receiveAssets.join(" / ") : "—"}</td>
-                  <td className="px-5 py-4">
+                  <td className="figure text-right md:px-3 md:py-4">{t("compare.minutes", { n: m.estMinutes })}</td>
+                  <td className="md:px-3 md:py-4">
+                    <span className="mr-1 text-xs text-ink-soft md:hidden">{t("compare.receive")}</span>
+                    {m.receiveAssets.length > 0 ? m.receiveAssets.join(" / ") : "—"}
+                  </td>
+                  <td className="max-md:text-right md:px-5 md:py-4">
                     <span className={badge(LABEL_TONE[tag])}>
                       {t(tag === "soon" ? "compare.source.soon" : `compare.source.${tag}`)}
                     </span>

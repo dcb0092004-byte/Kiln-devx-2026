@@ -16,7 +16,7 @@ import { solver } from "@/lib/solver-client";
 import { badge, type BadgeTone, btnGhost, btnPrimary, h1, label } from "@/lib/ui";
 import { useWallet } from "@/lib/wallet";
 
-const STATUS_TONE: Record<Position["status"], BadgeTone> = { active: "glaze", refunded: "muted", closed: "ink" };
+const STATUS_TONE: Record<Position["status"], BadgeTone> = { active: "cobalt", refunded: "muted", closed: "ink" };
 
 export default function PositionsPage() {
   const { t } = useI18n();
@@ -82,7 +82,7 @@ export default function PositionsPage() {
       )}
 
       {mock && positions && positions.length > 0 && positions.every((p) => p.ownerAddress !== owner) && (
-        <p className="mt-6 text-sm text-amber">{t("positions.sample")}</p>
+        <p className="mt-6 text-sm text-ink-soft">{t("positions.sample")}</p>
       )}
 
       <div className="mt-8 grid gap-5 md:grid-cols-2">
@@ -94,31 +94,31 @@ export default function PositionsPage() {
               </span>
               <span className={badge(STATUS_TONE[p.status])}>{t(`positions.status.${p.status}`)}</span>
             </div>
-            <dl className="grid grid-cols-2 gap-4">
+            <dl className="grid grid-cols-2 gap-4 wrap-anywhere">
               <div>
                 <dt className={label}>{t("positions.collateral")}</dt>
-                <dd className="figure mt-1 text-xl">{formatAda(Number(fromBaseUnits(p.collateralLovelace)), 6)}</dd>
+                <dd className="figure mt-1 text-base sm:text-xl">{formatAda(Number(fromBaseUnits(p.collateralLovelace)), 6)}</dd>
               </div>
               <div>
                 <dt className={label}>{t("positions.borrowed")}</dt>
-                <dd className="figure mt-1 text-xl">
+                <dd className="figure mt-1 text-base sm:text-xl">
                   {formatUsd(Number(fromBaseUnits(p.borrowAmount)))} <span className="text-xs">{p.borrowAsset}</span>
                 </dd>
               </div>
               <div>
                 <dt className={label}>{t("positions.liq")}</dt>
-                <dd className="figure mt-1">${p.liquidationPriceUsd.toFixed(4)}</dd>
+                <dd className="figure mt-1 text-cinnabar">${p.liquidationPriceUsd.toFixed(4)}</dd>
               </div>
               <div>
                 <dt className={label}>{t("risk.price")}</dt>
-                <dd className="figure mt-1 flex items-center gap-2">
-                  ${p.adaUsdPrice.toFixed(4)} <span className={badge("amber")}>{t("risk.simulated")}</span>
+                <dd className="figure mt-1 flex flex-wrap items-center gap-2">
+                  ${p.adaUsdPrice.toFixed(4)} <span className={badge("muted")}>{t("risk.simulated")}</span>
                 </dd>
               </div>
             </dl>
             <HealthGauge hf={p.healthFactor} label={t("positions.hf")} />
             {p.topUpTxHash && <a href={explorerTxUrl("cardano-preprod", p.topUpTxHash)}
-              target="_blank" rel="noopener noreferrer" className="rounded-xl bg-glaze-soft p-3 text-sm font-semibold text-glaze">
+              target="_blank" rel="noopener noreferrer" className="rounded-xl bg-cobalt-soft p-3 text-sm font-semibold text-cobalt">
               {t("protect.confirmed")} · {shortAddress(p.topUpTxHash)} ↗
             </a>}
             {p.priceDrop && p.ownerAddress === owner && p.status === "active" && (
@@ -132,7 +132,7 @@ export default function PositionsPage() {
               disabled={p.status !== "active"}
               onClick={() => setRepayOpen(true)}
             >
-              {t("positions.repay")} <span className={badge("amber")}>{t("positions.simulated")}</span>
+              {t("positions.repay")} <span className={badge("muted")}>{t("positions.simulated")}</span>
             </button>
           </article>
         ))}

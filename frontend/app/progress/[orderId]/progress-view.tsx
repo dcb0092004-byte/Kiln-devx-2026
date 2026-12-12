@@ -110,8 +110,8 @@ export function ProgressView() {
       {!order && !error && <div className="tile mt-8 h-72 animate-pulse" />}
 
       {done && (
-        <div className="tile mt-8 flex flex-wrap items-center justify-between gap-4 border-glaze/40 p-6">
-          <p className="font-display text-2xl text-glaze">{t("progress.done")}</p>
+        <div className="tile mt-8 flex flex-wrap items-center justify-between gap-4 p-6">
+          <p className="font-display text-2xl font-normal text-ink">{t("progress.done")}</p>
           {order?.priceDrop && <Link href={`/simulate/${order.id}`} className={btnPrimary}>
             {t(order.priceDrop.topUpTxHash ? "drop.replay" : "drop.open")} →
           </Link>}
@@ -126,27 +126,27 @@ export function ProgressView() {
 
 const DOT: Record<Stage["state"], string> = {
   pending: "border-line bg-paper",
-  submitted: "border-ember bg-ember animate-ember",
-  confirmed: "border-glaze bg-glaze",
-  failed: "border-danger bg-danger",
-  simulated: "border-amber bg-amber-soft",
+  submitted: "border-cobalt bg-paper",
+  confirmed: "border-cobalt bg-cobalt",
+  failed: "border-cinnabar bg-cinnabar",
+  simulated: "border-line bg-bone",
 };
 
 function StageRow({ stage, now }: { stage: Stage; now?: number }) {
   const { t } = useI18n();
   const stateTone = {
     pending: "muted",
-    submitted: "ember",
-    confirmed: "glaze",
-    failed: "danger",
-    simulated: "amber",
+    submitted: "cobalt",
+    confirmed: "cobalt",
+    failed: "cinnabar",
+    simulated: "muted",
   } as const;
   const waiting = stage.state === "submitted";
   return (
     <li className="tile relative flex gap-5 p-5 sm:p-6">
       <span className={`relative z-10 mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${DOT[stage.state]}`}>
-        {stage.state === "confirmed" && <span className="text-[11px] font-bold text-paper">✓</span>}
-        {stage.state === "failed" && <span className="text-[11px] font-bold text-paper">!</span>}
+        {stage.state === "confirmed" && <span className="text-[11px] font-medium text-paper">✓</span>}
+        {stage.state === "failed" && <span className="text-[11px] font-medium text-paper">!</span>}
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-3">
@@ -156,13 +156,13 @@ function StageRow({ stage, now }: { stage: Stage; now?: number }) {
             <span className="figure text-xs text-ink-soft">{t("progress.elapsed", { t: elapsed(now - stage.updatedAt) })}</span>
           )}
         </div>
-        {stage.state === "simulated" && <p className="mt-2 text-sm text-amber">{t("progress.simulatedNote")}</p>}
+        {stage.state === "simulated" && <p className="mt-2 text-sm text-ink-soft">{t("progress.simulatedNote")}</p>}
         {stage.txHash && stage.explorerUrl && (
           <a
             href={stage.explorerUrl}
             target="_blank"
             rel="noreferrer"
-            className="mt-2 inline-flex items-center gap-1 font-mono text-xs text-clay underline decoration-clay/30 underline-offset-4 hover:decoration-clay"
+            className="mt-2 inline-flex items-center gap-1 font-mono text-xs text-cobalt underline decoration-cobalt/30 underline-offset-4 hover:decoration-cobalt"
           >
             {t("progress.viewTx")}: {shortAddress(stage.txHash, 8)} ↗
           </a>

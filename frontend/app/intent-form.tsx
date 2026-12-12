@@ -13,10 +13,16 @@ import { type FlowState, useFlow } from "@/lib/flow";
 import { useI18n, type MessageKey } from "@/lib/i18n";
 import { solver } from "@/lib/solver-client";
 import { orderFee, protectedMax, strategies, type Quote } from "@/lib/strategies";
-import { btnGhost, btnPrimary, h1, input, label } from "@/lib/ui";
+import { btnPrimary } from "@/lib/ui";
 import { useSolverConfig } from "@/lib/use-solver-config";
 import { amountError } from "@/lib/validate";
 import { useWallet } from "@/lib/wallet";
+
+const how = [
+  ["intent.how.plan", "agent.note"],
+  ["intent.how.lock", "intent.source"],
+  ["intent.how.receive", "intent.how.receiveBody"],
+] as const;
 
 const chains = ["ethereum-sepolia", "cardano-preprod"] as const;
 const ada = (value: bigint) => formatAda(Number(value) / 1e6, 6);
@@ -26,9 +32,9 @@ function Choices<T extends string>({ name, title, values, value, describe, chang
   describe: (option: T) => string; change: (option: T) => void;
 }) {
   return <fieldset>
-    <legend className={label}>{title}</legend>
+    <legend className="text-sm font-semibold">{title}</legend>
     <div className="mt-2 grid auto-cols-fr grid-flow-col gap-2">
-      {values.map(option => <label key={option} className={`relative grid cursor-pointer place-items-center rounded-xl border px-1 py-3 text-center text-xs font-semibold transition has-focus-visible:ring-2 has-focus-visible:ring-ember sm:text-sm ${value === option ? "border-ink bg-ink text-paper" : "border-line hover:border-ink"}`}>
+      {values.map(option => <label key={option} className={`relative grid cursor-pointer place-items-center min-h-11 rounded-xl border px-1.5 py-2 text-center text-xs font-medium transition has-focus-visible:ring-2 has-focus-visible:ring-[#1d4e89] has-focus-visible:ring-offset-2 sm:text-sm ${value === option ? "border-[#1d4e89] bg-[#e8f0fb] text-[#153f74]" : "border-[#c5d0e0] bg-white text-[#46556b] hover:border-[#1d4e89]"}`}>
         <input type="radio" name={name} value={option} checked={value === option} onChange={() => change(option)}
           className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait" />
         {describe(option)}
@@ -141,76 +147,116 @@ export function IntentForm() {
 
   if (flow.pending) return <button className={btnPrimary} onClick={() => router.push("/review")}>{t("protect.resume")} →</button>;
 
-  return <>
-    <Steps current={0} />
-    <h1 className={h1}>{t("intent.title")}</h1>
-    <p className="mt-3 text-ink-soft">{t("intent.lead")}</p>
-    <form className="mt-6 grid gap-6 lg:grid-cols-[1.25fr_1fr]" noValidate
-      onSubmit={e => { e.preventDefault(); void plan(); }}>
-      <fieldset className="tile min-w-0 space-y-5 p-5 sm:p-7" disabled={planning}>
-        <div>
-          <label className={label} htmlFor="amount">{t("intent.amount")}</label>
-          <div className="relative mt-2">
-            <input id="amount" inputMode="decimal" autoComplete="off" placeholder="25"
-              className={`${input} figure text-2xl ${maximum ? "pr-32" : "pr-16"}`}
-              value={flow.amount} onChange={e => edit({ amount: e.target.value.replace(",", ".") })}
-              onBlur={() => setTouched(true)} aria-invalid={showError} aria-describedby="amount-help" />
-            <div className="absolute inset-y-0 right-3 flex items-center gap-3 text-sm font-semibold text-ink-soft">
-              USDC
-              {maximum && <button type="button" className="rounded-lg bg-ember-soft px-2 py-1 text-xs text-clay hover:bg-line"
-                onClick={() => edit({ amount: maximum })}>MAX</button>}
-            </div>
+  return (
+    <div className="stagger">
+      <Steps current={0} className="mb-6 lg:mb-12" />
+      <div className="grid items-start gap-y-6 lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,1fr)_500px] lg:gap-x-12 xl:gap-x-16">
+        <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+          <h1 className="font-display text-[36px] font-normal leading-[1.03] tracking-[-0.025em] text-[#f5f7fb] sm:text-[52px] lg:text-[66px]">
+            {t("intent.title")}
+          </h1>
+          <p className="mt-4 max-w-[520px] text-base leading-relaxed text-[#c3d1e6] sm:text-[19px]">{t("intent.lead")}</p>
+        </div>
+        <section className="order-last max-w-[520px] lg:order-none lg:col-start-1 lg:row-start-2 lg:mt-4">
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-[0.1em] text-[#a9bcd6]">{t("intent.how")}</div>
+            <ol className="mt-5">
+              {how.map(([title, body], i) => (
+                <li key={title} className="flex gap-[18px]">
+                  <div className="flex flex-col items-center">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-[1.5px] border-[#9db8dc] text-[13px] font-semibold text-[#dbe6f5]">
+                      {i + 1}
+                    </span>
+                    {i < how.length - 1 && <span className="min-h-5 w-px flex-1 bg-[rgb(245_247_251/0.2)]" />}
+                  </div>
+                  <div className={i < how.length - 1 ? "pb-6" : undefined}>
+                    <div className="text-base font-semibold text-[#f5f7fb]">{t(title)}</div>
+                    <p className="mt-0.5 text-[15px] leading-relaxed text-[#b4c4dc]">{t(body)}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
           </div>
-          <p id="amount-help" aria-live="polite" className={`mt-2 text-sm ${showError ? "text-danger" : "text-ink-soft"}`}>{help}</p>
-        </div>
-        <Choices name="chain" title={t("review.receive")} values={chains} value={chain}
-          describe={id => id === "ethereum-sepolia" ? "USDC · Sepolia" : "USDCx · Cardano Preprod"}
-          change={receiveChain => edit({ receiveChain, receiveAddress: "" })} />
-        {bridge && walletLower && !overBridge && <p role="status" className="text-sm text-ink-soft">
-          {t("intent.bridgeLimit", { max: cap })}
-        </p>}
-        <Choices name="term" title={t("intent.term")} values={terms} value={flow.termPreference}
-          describe={id => t(`intent.term.${id}`)} change={termPreference => edit({ termPreference })} />
-        <div>
-          <Choices name="preference" title={t("intent.preference")} values={profiles} value={preference}
-            describe={id => t(`plan.${id}`)} change={riskPreference => edit({ riskPreference })} />
-          <p className="mt-2 text-sm text-ink-soft">{t(`plan.why.${preference}`)}</p>
-        </div>
-      </fieldset>
 
-      <aside className="tile flex min-w-0 flex-col gap-4 p-5 sm:p-7">
-        <div>
-          <p className={label}>{t(selected ? "plan.title" : "agent.title")}</p>
-          <h2 className="mt-2 font-display text-3xl">{t(selected ? `plan.${selected.id}` : `plan.${preference}`)}</h2>
-        </div>
-        <div className="space-y-3 border-y border-line py-4 text-sm">
-          {funds != null && <div className="flex flex-wrap justify-between gap-1">
-            <span>{t("protect.available")}</span><strong className="figure">{ada(funds)}</strong>
-          </div>}
-          {selected && <>
-            <div className="flex flex-wrap justify-between"><span>{t("review.lock")}</span><strong>{formatAda(selected.collateral, 0)}</strong></div>
-            <div className="flex flex-wrap justify-between"><span>{t("protect.grant")}</span><strong>{ada(selected.reserve)}</strong></div>
-            <div className="flex flex-wrap justify-between"><span>{t("review.fee")}</span><strong>{ada(selected.fee)}</strong></div>
-            <div className="flex flex-wrap justify-between"><span>{t("protect.total")}</span><strong>{ada(selected.total)}</strong></div>
-          </>}
-          <p className="text-xs text-ink-soft">{t("intent.collateralNote", {
-            ltv: Math.round(config.maxLtv * 100) + "%", price: "$" + config.adaUsdPrice,
-          })}</p>
-          <p className="text-ink-soft">{t("agent.note")}</p>
-        </div>
-        <div role="status" className="text-sm text-clay">{status && t(status)}</div>
-        {!owner && <ConnectWallet />}
-        <div className="mt-auto space-y-3">
-          {!options.length && <button type="submit" className={`${btnPrimary} w-full py-3 text-base`} disabled={planning || !!blocked || !!error}>
-            {t(planning ? "agent.busy" : "agent.apply")} →
-          </button>}
-          <p className="text-xs text-ink-soft">{t("intent.source")}</p>
-          {!options.length && <button type="button" className={`${btnGhost} w-full`} disabled={planning || !!blocked || !!error}
-            onClick={() => next(true)}>{t("intent.standard")} →</button>}
-        </div>
-      </aside>
-    </form>
-    {quote && options.length > 0 && <Strategies quote={quote} options={options} next={() => next(false)}
-      choose={id => id ? update({ quote: { ...quote, selected: id }, riskAccepted: false }) : next(true)} />}
-  </>;
+          <div className="mt-8 rounded-[14px] border border-[#c4512c] bg-[rgb(196_81_44/0.1)] px-5 py-[18px]">
+            <div className="flex items-center gap-2.5 text-[15px] font-semibold text-[#f5f7fb]">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e0714a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M12 3 2.5 20h19L12 3Z" />
+                <path d="M12 10v4M12 17.2v.01" />
+              </svg>
+              {t("intent.riskTitle")}
+            </div>
+            <p className="mt-2 text-[14.5px] leading-relaxed text-[#d3deee]">{t("intent.riskBody")}</p>
+          </div>
+        </section>
+
+        <form className="borrow-card min-w-0 space-y-4 rounded-[22px] border border-[#dfe5ee] bg-[#fbfcfe] p-5 text-[#172033] sm:p-[30px] lg:col-start-2 lg:row-span-2 lg:row-start-1"
+          noValidate onSubmit={e => { e.preventDefault(); void plan(); }}>
+          <fieldset className="min-w-0 space-y-4" disabled={planning}>
+            <div>
+              <label className="text-sm font-semibold" htmlFor="amount">{t("intent.amount")}</label>
+              <div className="borrow-field mt-2 flex items-center gap-2 rounded-[14px] border border-[#c5d0e0] bg-white px-4 py-3">
+                <input id="amount" inputMode="decimal" autoComplete="off" placeholder="25"
+                  className="figure w-0 flex-1 text-2xl outline-none placeholder:text-[#9badc2] sm:text-3xl"
+                  value={flow.amount} onChange={e => edit({ amount: e.target.value.replace(",", ".") })}
+                  onBlur={() => setTouched(true)} aria-invalid={showError} aria-describedby="amount-help" />
+                <div className="flex items-center gap-3 text-sm font-semibold text-[#566074]">
+                  USDC
+                  {maximum && <button type="button" className="rounded-lg bg-[#e8f0fb] px-2 py-1 text-xs text-[#1d4e89] hover:bg-[#dbe8fa]"
+                    onClick={() => edit({ amount: maximum })}>MAX</button>}
+                </div>
+              </div>
+              <p id="amount-help" aria-live="polite" className={`mt-1.5 text-[13px] ${showError ? "text-[#a12f1c]" : "text-[#566074]"}`}>{help}</p>
+            </div>
+            <Choices name="chain" title={t("review.receive")} values={chains} value={chain}
+              describe={id => id === "ethereum-sepolia" ? "USDC · Sepolia" : "USDCx · Cardano Preprod"}
+              change={receiveChain => edit({ receiveChain, receiveAddress: "" })} />
+            {bridge && walletLower && !overBridge && <p role="status" className="text-sm text-[#566074]">
+              {t("intent.bridgeLimit", { max: cap })}
+            </p>}
+            <Choices name="term" title={t("intent.term")} values={terms} value={flow.termPreference}
+              describe={id => t(`intent.term.${id}`)} change={termPreference => edit({ termPreference })} />
+            <div>
+              <Choices name="preference" title={t("intent.preference")} values={profiles} value={preference}
+                describe={id => t(`plan.${id}`)} change={riskPreference => edit({ riskPreference })} />
+              <p className="mt-1.5 text-[13px] text-[#566074]">{t(`plan.why.${preference}`)}</p>
+            </div>
+          </fieldset>
+          <div className="space-y-1 border-t border-[#dfe5ee] pt-3 text-[13px] text-[#566074]">
+            {funds != null && <div className="flex flex-wrap justify-between gap-1">
+              <span>{t("protect.available")}</span><strong className="figure text-[#172033]">{ada(funds)}</strong>
+            </div>}
+            {selected && <dl className="space-y-1 rounded-xl bg-[#e8f0fb] p-3 text-[#153f74]">
+              {[
+                [t("review.lock"), formatAda(selected.collateral, 0)],
+                [t("protect.grant"), ada(selected.reserve)],
+                [t("review.fee"), ada(selected.fee)],
+                [t("protect.total"), ada(selected.total)],
+              ].map(([key, value]) => <div key={key} className="flex flex-wrap justify-between gap-x-2">
+                <dt>{key}</dt><dd className="figure font-medium">{value}</dd>
+              </div>)}
+            </dl>}
+            <p>{t("intent.collateralNote", {
+              ltv: Math.round(config.maxLtv * 100) + "%", price: "$" + config.adaUsdPrice,
+            })}</p>
+          </div>
+          {status && <p role="status" className="text-sm text-[#963d29]">{t(status)}</p>}
+          {!owner && <ConnectWallet block />}
+          {!options.length ? <div className="space-y-2">
+            {owner && <button type="submit" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#1d4e89] font-semibold text-white transition enabled:hover:bg-[#163c68] disabled:cursor-not-allowed disabled:bg-[#dfe5ee] disabled:text-[#566074]"
+              disabled={planning || !!blocked || !!error} aria-busy={planning}>
+              {planning && <span className="size-4 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin" aria-hidden />}
+              {t(planning ? "agent.busy" : "agent.apply")} {!planning && "→"}
+            </button>}
+            <button type="button" className="min-h-9 w-full rounded-full text-sm font-semibold text-[#1d4e89] enabled:hover:underline disabled:cursor-not-allowed disabled:text-[#66758b]"
+              disabled={planning || !!blocked || !!error} onClick={() => next(true)}>{t("intent.standard")} →</button>
+          </div> : <a href="#strategies" className="block rounded-full bg-[#1d4e89] px-4 py-3 text-center font-semibold text-white">
+            {selected && <>{t(`plan.${selected.id}`)} · </>}{t("intent.jump")} ↓
+          </a>}
+        </form>
+      </div>
+      {quote && options.length > 0 && <Strategies quote={quote} options={options} next={() => next(false)}
+        choose={id => id ? update({ quote: { ...quote, selected: id }, riskAccepted: false }) : next(true)} />}
+    </div>
+  );
 }
