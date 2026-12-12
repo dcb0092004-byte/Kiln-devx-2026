@@ -55,7 +55,7 @@ export default function ComparePage() {
 
   return (
     <div className="stagger">
-      <Steps current={1} />
+      <Steps current="compare" />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className={h1}>{t("compare.title")}</h1>
@@ -155,7 +155,7 @@ export default function ComparePage() {
       <p className="mt-3 text-xs text-ink-soft">{t("compare.aprNote", { spread: formatPercent(config.spreadApr) })}</p>
 
       <div className="mt-8 flex items-center justify-between gap-4">
-        <button type="button" className={btnGhost} onClick={() => router.push("/")}>
+        <button type="button" className={btnGhost} onClick={() => router.push(flow.mode === "protected" ? "/strategy" : "/")}>
           ← {t("common.back")}
         </button>
         <div className="flex items-center gap-4">

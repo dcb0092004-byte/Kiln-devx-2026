@@ -43,7 +43,7 @@ export default function RiskPage() {
 
   return (
     <div className="stagger">
-      <Steps current={2} />
+      <Steps current="risk" />
       <h1 className={h1}>{t("risk.title")}</h1>
 
       {strategy && <p className="mt-3 text-cobalt">{t(`plan.${strategy.id}`)} · {t("protect.grant")} {formatAda(Number(strategy.reserve) / 1e6, 6)}</p>}

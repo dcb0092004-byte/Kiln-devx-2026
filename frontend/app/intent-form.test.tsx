@@ -5,8 +5,10 @@ import { FlowProvider } from "@/lib/flow";
 import { I18nProvider } from "@/lib/i18n";
 import { solver } from "@/lib/solver-client";
 import { IntentForm } from "./intent-form";
+import StrategyPage from "./strategy/page";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/lib/env", () => ({ USE_TX_STUB: false }));
 vi.mock("@/lib/wallet", () => ({
   useWallet: () => ({ refreshBalance: async () => 5_000_000_000n, connected: { address: "owner", networkId: 0, lovelace: 5_000_000_000n } }),
@@ -17,12 +19,14 @@ vi.mock("@/lib/use-solver-config", () => ({
 
 afterEach(() => {
   cleanup();
+  push.mockClear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   sessionStorage.clear();
 });
 
-const page = () => render(<I18nProvider><FlowProvider><IntentForm /></FlowProvider></I18nProvider>);
+const screen = (step = <IntentForm />) => <I18nProvider><FlowProvider>{step}</FlowProvider></I18nProvider>;
+const page = () => render(screen());
 
 it("caps MAX, AI and standard borrowing only for the selected delivery network", async () => {
   vi.spyOn(solver, "usdcxLimit").mockResolvedValue("15");
@@ -65,22 +69,65 @@ it("only plans on request and invalidates the selected collateral split after an
     return Response.json({ proposal });
   });
   vi.stubGlobal("fetch", request);
-  vi.stubGlobal("requestAnimationFrame", vi.fn());
   const view = page();
   const amount = view.getByRole("textbox");
   fireEvent.change(amount, { target: { value: "50" } });
   fireEvent.click(view.getByLabelText("30 days"));
   expect(request).not.toHaveBeenCalled();
   fireEvent.click(view.getByRole("button", { name: /Generate strategies/ }));
-  const compare = await view.findByRole("button", { name: /Compare markets/ }) as HTMLButtonElement;
-  expect(request).toHaveBeenCalledTimes(1);
+  await view.findByRole("button", { name: /View strategies/ });
+  expect(push).toHaveBeenCalledWith("/strategy");
+  expect(view.queryByText("DeepSeek pick")).toBeNull();
+  view.rerender(screen(<StrategyPage />));
+  expect(view.getByText("Strategy").parentElement?.getAttribute("aria-current")).toBe("step");
+  const compare = view.getByRole("button", { name: /Compare markets/ }) as HTMLButtonElement;
   expect(compare.disabled).toBe(true);
   fireEvent.click(view.getByText("DeepSeek pick"));
   expect(compare.disabled).toBe(false);
-  expect(view.getAllByText("530 tADA")).toHaveLength(2);
-  expect(view.getAllByText("67.950552 tADA")).toHaveLength(2);
-  fireEvent.change(amount, { target: { value: "25" } });
-  expect(view.queryByText("DeepSeek pick")).toBeNull();
-  expect(view.queryByText("67.950552 tADA")).toBeNull();
+  expect(view.getByText("530 tADA")).toBeTruthy();
+  expect(view.getByText("67.950552 tADA")).toBeTruthy();
+  fireEvent.click(compare);
+  expect(push).toHaveBeenLastCalledWith("/compare");
+
+  view.unmount();
+  const restored = render(screen(<StrategyPage />));
+  expect((restored.getByRole("radio", { name: /Balanced/ }) as HTMLInputElement).checked).toBe(true);
+  restored.rerender(screen());
+  fireEvent.click(restored.getByRole("button", { name: /View strategies/ }));
+  expect(push).toHaveBeenLastCalledWith("/strategy");
+  fireEvent.change(restored.getByRole("textbox"), { target: { value: "25" } });
+  expect(restored.queryByText(/View strategies/)).toBeNull();
+  restored.rerender(screen(<StrategyPage />));
+  expect(restored.queryByText("67.950552 tADA")).toBeNull();
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("keeps failed planning on Amount and lets standard borrowing bypass Strategy", async () => {
+  const request = vi.fn(async () => Response.json({}, { status: 502 }));
+  vi.stubGlobal("fetch", request);
+  const view = page();
+  fireEvent.change(view.getByRole("textbox"), { target: { value: "50" } });
+  fireEvent.click(view.getByRole("button", { name: /Generate strategies/ }));
+  await view.findByText(/Couldn’t generate strategies/);
+  expect(push).not.toHaveBeenCalled();
+  fireEvent.click(view.getByRole("button", { name: /Standard borrowing/ }));
+  expect(push).toHaveBeenCalledWith("/compare");
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("blocks a saved strategy if the Cardano delivery limit falls below the loan", async () => {
+  vi.spyOn(solver, "usdcxLimit").mockResolvedValueOnce("80").mockResolvedValue("10");
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    proposal: { recommended: "balanced", buffers: { liquid: 0, balanced: 6, cautious: 15 } },
+  })));
+  const view = page();
+  fireEvent.change(view.getByRole("textbox"), { target: { value: "50" } });
+  fireEvent.click(view.getByLabelText(/USDCx · Cardano/));
+  await view.findByText(/up to 80 USDCx/);
+  fireEvent.click(view.getByRole("button", { name: /Generate strategies/ }));
+  await view.findByRole("button", { name: /View strategies/ });
+  view.rerender(screen(<StrategyPage />));
+  await view.findByText(/up to 10 USDCx/);
+  expect(view.queryByRole("button", { name: /Compare markets/ })).toBeNull();
+  expect(view.getByRole("link", { name: /Edit request/ }).getAttribute("href")).toBe("/");
 });

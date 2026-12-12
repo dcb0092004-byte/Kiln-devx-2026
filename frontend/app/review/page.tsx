@@ -137,7 +137,7 @@ export default function ReviewPage() {
 
   return (
     <div className="stagger">
-      <Steps current={3} />
+      <Steps current="review" />
       <h1 className={h1}>{t("review.title")}</h1>
 
       {strategy && <p className="mt-3 text-cobalt">{t(`plan.${strategy.id}`)} · {t("protect.grant")} {formatAda(Number(strategy.reserve) / 1e6, 6)}</p>}

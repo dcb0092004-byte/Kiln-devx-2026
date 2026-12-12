@@ -84,7 +84,7 @@ export function ProgressView() {
 
   return (
     <div className="stagger">
-      <Steps current={4} />
+      <Steps current="progress" />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className={h1}>{t("progress.title")}</h1>
         <p className="font-mono text-xs text-ink-soft" title={orderId}>

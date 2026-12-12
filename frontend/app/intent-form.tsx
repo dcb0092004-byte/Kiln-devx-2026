@@ -1,21 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Steps } from "@/components/steps";
-import { Strategies } from "@/components/strategies";
 import { profiles, terms, validateProposal, type PlanRequest } from "@/lib/agent";
 import { ConnectWallet } from "@/components/connect-wallet";
-import { DEMO_ADDRESS, USE_TX_STUB } from "@/lib/env";
 import { formatAda } from "@/lib/fees";
 import { type FlowState, useFlow } from "@/lib/flow";
 import { useI18n, type MessageKey } from "@/lib/i18n";
-import { solver } from "@/lib/solver-client";
+import { useBorrowOptions } from "@/lib/use-borrow-options";
 import { orderFee, protectedMax, strategies, type Quote } from "@/lib/strategies";
 import { btnPrimary } from "@/lib/ui";
-import { useSolverConfig } from "@/lib/use-solver-config";
-import { amountError } from "@/lib/validate";
 import { useWallet } from "@/lib/wallet";
 
 const how = [
@@ -47,36 +43,17 @@ export function IntentForm() {
   const { t } = useI18n();
   const router = useRouter();
   const { flow, update } = useFlow();
-  const { config, offline } = useSolverConfig();
+  const borrowing = useBorrowOptions();
   const { connected, connectDemo, refreshBalance } = useWallet();
   const [touched, setTouched] = useState(false);
   const [planning, setPlanning] = useState(false);
+  const activeRequest = useRef<AbortController | null>(null);
+  // Leaving Amount while DeepSeek is working must not redirect the user later.
+  useEffect(() => () => activeRequest.current?.abort(), []);
   const [notice, setNotice] = useState<MessageKey>();
-  const chain = flow.receiveChain ?? "ethereum-sepolia";
-  const bridge = !USE_TX_STUB && chain === "cardano-preprod";
-  const [limit, setLimit] = useState<string | null>();
-  useEffect(() => {
-    if (!bridge) return;
-    let alive = true;
-    const refresh = async () => {
-      const value = await solver.usdcxLimit().catch(() => null);
-      if (alive) setLimit(value);
-    };
-    void refresh();
-    window.addEventListener("focus", refresh);
-    return () => {
-      alive = false;
-      window.removeEventListener("focus", refresh);
-    };
-  }, [bridge]);
-  if (!config) return <p role="status">{t(offline ? "common.solverOffline" : "protect.wait")}</p>;
-  const demo = USE_TX_STUB && (!connected || connected.demo);
-  const owner = demo ? DEMO_ADDRESS : connected?.address;
-  const funds = demo ? null : connected?.lovelace;
+  if (!borrowing.config) return <p role="status">{t(borrowing.offline ? "common.solverOffline" : "protect.wait")}</p>;
+  const { config, chain, bridge, limit, clearLimit, demo, owner, funds, amount, cap, error, options, blocked } = borrowing;
   const preference = flow.riskPreference ?? "balanced";
-  const amount = flow.amount.trim();
-  const cap = bridge ? Math.min(Number(limit ?? 0), config.maxBorrowUsdc) : config.maxBorrowUsdc;
-  const error = amountError(amount, cap);
   const walletMax = !cap || funds === undefined ? undefined :
     funds === null ? String(cap) : protectedMax(funds, config);
   const maximum = walletMax && Number(walletMax) > cap ? limit : walletMax;
@@ -88,25 +65,24 @@ export function IntentForm() {
   if (touched && error) help = t(error, { max: cap });
   if (overBridge) help = t("intent.bridgeLimit", { max: cap });
   if (bridge && !cap) help = t(limit === undefined ? "intent.bridgeWait" : "intent.bridgeOff");
-  const balance = funds === null ? null : funds?.toString();
-  const quote = flow.quote;
-  const options = !error && quote && balance === quote.balance && owner === quote.owner &&
-    quote.intent?.borrowUsdc === amount && quote.intent.receiveChain === chain ? strategies(quote, config) : [];
-  const selected = options.find(option => option.id === quote?.selected);
-  const blocked = flow.pending ? "protect.retry" : !owner ? "wallet.needed" : connected?.networkId === 1 ? "wallet.wrongNetwork"
-    : funds === undefined ? "protect.unavailable" : undefined;
   const status = blocked ?? notice;
 
   function edit(patch: Partial<FlowState>) {
-    if (patch.receiveChain && patch.receiveChain !== chain) setLimit(undefined);
+    if (patch.receiveChain && patch.receiveChain !== chain) clearLimit();
     setNotice(undefined);
     update({ ...patch, mode: undefined, quote: undefined, selectedMarketId: undefined, marketApr: undefined, riskAccepted: false });
   }
 
   async function plan() {
     setTouched(true);
-    if (!config || planning || blocked || error || !owner || balance === undefined || options.length) return;
+    if (planning || blocked || error || !owner || funds === undefined) return;
+    if (options.length) {
+      router.push("/strategy");
+      return;
+    }
     if (demo && !connected) connectDemo();
+    const controller = new AbortController();
+    activeRequest.current = controller;
     setPlanning(true);
     edit({ amount, receiveChain: chain });
     const request: PlanRequest = {
@@ -119,8 +95,9 @@ export function IntentForm() {
         return;
       }
       const res = await fetch("/api/agent/plan", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(request) });
+        body: JSON.stringify(request), signal: controller.signal });
       const proposal = res.ok ? validateProposal((await res.json()).proposal) : undefined;
+      if (controller.signal.aborted) return;
       if (!proposal) throw new Error();
       const draft: Quote = { intent: { borrowUsdc: amount, receiveChain: chain }, proposal,
         owner, balance: currentFunds === null ? null : String(currentFunds), fee: String(orderFee(amount, config)), price: config.adaUsdPrice };
@@ -128,20 +105,21 @@ export function IntentForm() {
         setNotice(strategies({ ...draft, balance: null }, config).length ? "intent.noFunds" : "intent.small");
         return;
       }
-      update({ quote: draft });
-      requestAnimationFrame(() => document.getElementById("strategies")?.scrollIntoView({ behavior: "smooth" }));
+      update({ quote: draft, mode: "protected" });
+      router.push("/strategy");
     } catch {
-      setNotice("agent.error");
+      if (!controller.signal.aborted) setNotice("agent.error");
     } finally {
+      activeRequest.current = null;
       setPlanning(false);
     }
   }
 
-  function next(standard: boolean) {
+  function standardBorrow() {
     setTouched(true);
-    if (blocked || error || planning || (!standard && !selected)) return;
+    if (blocked || error || planning) return;
     if (demo && !connected) connectDemo();
-    update({ amount, receiveChain: chain, mode: standard ? "standard" : "protected", riskAccepted: false, quote: standard ? undefined : quote });
+    update({ amount, receiveChain: chain, mode: "standard", riskAccepted: false, quote: undefined, selectedMarketId: undefined, marketApr: undefined });
     router.push("/compare");
   }
 
@@ -149,7 +127,7 @@ export function IntentForm() {
 
   return (
     <div className="stagger">
-      <Steps current={0} className="mb-6 lg:mb-12" />
+      <Steps current="intent" className="mb-6 lg:mb-12" />
       <div className="grid items-start gap-y-6 lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,1fr)_500px] lg:gap-x-12 xl:gap-x-16">
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
           <h1 className="font-display text-[36px] font-normal leading-[1.03] tracking-[-0.025em] text-[#f5f7fb] sm:text-[52px] lg:text-[66px]">
@@ -226,37 +204,23 @@ export function IntentForm() {
             {funds != null && <div className="flex flex-wrap justify-between gap-1">
               <span>{t("protect.available")}</span><strong className="figure text-[#172033]">{ada(funds)}</strong>
             </div>}
-            {selected && <dl className="space-y-1 rounded-xl bg-[#e8f0fb] p-3 text-[#153f74]">
-              {[
-                [t("review.lock"), formatAda(selected.collateral, 0)],
-                [t("protect.grant"), ada(selected.reserve)],
-                [t("review.fee"), ada(selected.fee)],
-                [t("protect.total"), ada(selected.total)],
-              ].map(([key, value]) => <div key={key} className="flex flex-wrap justify-between gap-x-2">
-                <dt>{key}</dt><dd className="figure font-medium">{value}</dd>
-              </div>)}
-            </dl>}
             <p>{t("intent.collateralNote", {
               ltv: Math.round(config.maxLtv * 100) + "%", price: "$" + config.adaUsdPrice,
             })}</p>
           </div>
           {status && <p role="status" className="text-sm text-[#963d29]">{t(status)}</p>}
           {!owner && <ConnectWallet block />}
-          {!options.length ? <div className="space-y-2">
+          <div className="space-y-2">
             {owner && <button type="submit" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#1d4e89] font-semibold text-white transition enabled:hover:bg-[#163c68] disabled:cursor-not-allowed disabled:bg-[#dfe5ee] disabled:text-[#566074]"
               disabled={planning || !!blocked || !!error} aria-busy={planning}>
               {planning && <span className="size-4 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin" aria-hidden />}
-              {t(planning ? "agent.busy" : "agent.apply")} {!planning && "→"}
+              {t(planning ? "agent.busy" : options.length ? "intent.jump" : "agent.apply")} {!planning && "→"}
             </button>}
             <button type="button" className="min-h-9 w-full rounded-full text-sm font-semibold text-[#1d4e89] enabled:hover:underline disabled:cursor-not-allowed disabled:text-[#66758b]"
-              disabled={planning || !!blocked || !!error} onClick={() => next(true)}>{t("intent.standard")} →</button>
-          </div> : <a href="#strategies" className="block rounded-full bg-[#1d4e89] px-4 py-3 text-center font-semibold text-white">
-            {selected && <>{t(`plan.${selected.id}`)} · </>}{t("intent.jump")} ↓
-          </a>}
+              disabled={planning || !!blocked || !!error} onClick={standardBorrow}>{t("intent.standard")} →</button>
+          </div>
         </form>
       </div>
-      {quote && options.length > 0 && <Strategies quote={quote} options={options} next={() => next(false)}
-        choose={id => id ? update({ quote: { ...quote, selected: id }, riskAccepted: false }) : next(true)} />}
     </div>
   );
 }
