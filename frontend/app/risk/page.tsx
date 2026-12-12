@@ -1,5 +1,7 @@
 "use client";
 
+import { chosen } from "@/lib/strategies";
+import { useWallet } from "@/lib/wallet";
 import { useRouter } from "next/navigation";
 
 import { HealthGauge } from "@/components/health-gauge";
@@ -17,20 +19,24 @@ export default function RiskPage() {
   const { t } = useI18n();
   const router = useRouter();
   const { flow, hydrated, update } = useFlow();
-  const { config } = useSolverConfig();
+  const { connected } = useWallet();
+  const { config, offline } = useSolverConfig();
 
   if (!hydrated) return null;
+  if (!config) return <p role="status">{t(offline ? "common.solverOffline" : "protect.wait")}</p>;
   if (amountError(flow.amount, config.maxBorrowUsdc) !== null || !flow.selectedMarketId) return <MissingStep />;
 
   const borrow = Number(flow.amount);
   const price = config.adaUsdPrice;
-  const collateral = requiredCollateralAda(borrow, price, config.maxLtv);
+  const strategy = chosen(flow.quote, config, flow.amount, connected?.address);
+  if (!flow.mode || (flow.mode === "protected" && (!strategy || flow.quote?.intent.receiveChain !== flow.receiveChain)) || (flow.mode === "standard" && flow.quote)) return <MissingStep />;
+  const collateral = strategy?.collateral ?? requiredCollateralAda(borrow, price, config.maxLtv);
   const liq = liquidationPrice(collateral, borrow, config.liquidationThreshold);
   const drop = dropToLiquidation(price, liq);
   const hf = healthFactor(collateral, price, borrow, config.liquidationThreshold);
 
   const risks = [
-    { title: t("risk.r1.title"), body: t("risk.r1.body", { liq: `$${liq.toFixed(4)}`, drop: formatPercent(drop, 1) }) },
+    { title: t("risk.r1.title"), body: t("risk.r1.body", { liq: `$${liq.toFixed(4)}`, drop: formatPercent(drop, 1), threshold: formatPercent(config.liquidationThreshold, 0) }) },
     { title: t("risk.r2.title"), body: t("risk.r2.body") },
     { title: t("risk.r3.title"), body: t("risk.r3.body") },
   ];
@@ -40,6 +46,7 @@ export default function RiskPage() {
       <Steps current={2} />
       <h1 className={h1}>{t("risk.title")}</h1>
 
+      {strategy && <p className="mt-3 text-glaze">{t(`plan.${strategy.id}`)} · {t("protect.grant")} {formatAda(Number(strategy.reserve) / 1e6, 6)}</p>}
       <div className="mt-8 grid gap-5 lg:grid-cols-[1fr_1fr]">
         <section className="tile p-6 sm:p-8">
           <dl className="grid grid-cols-2 gap-x-6 gap-y-5">
@@ -86,7 +93,7 @@ export default function RiskPage() {
               type="checkbox"
               className="h-5 w-5 accent-[var(--color-ember)]"
               checked={flow.riskAccepted === true}
-              onChange={(e) => update({ riskAccepted: e.target.checked })}
+              onChange={(e) => update({ riskAccepted: e.target.checked, acceptedPrice: config.adaUsdPrice })}
             />
             {t("risk.accept")}
           </label>

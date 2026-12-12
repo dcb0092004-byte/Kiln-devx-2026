@@ -23,6 +23,7 @@ describe("validate", () => {
       "review.err.cardano",
     );
     expect(receiveAddressError("ethereum-sepolia", "0x8ba1f109551bD432803012645Ac136ddd64DBA72")).toBeNull();
+    expect(receiveAddressError("ethereum-sepolia", "0x" + "0".repeat(40))).toBe("review.err.sepolia");
     expect(receiveAddressError("ethereum-sepolia", ADDR)).toBe("review.err.sepolia");
   });
 

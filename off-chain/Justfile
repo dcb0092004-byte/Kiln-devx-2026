@@ -59,6 +59,19 @@ unpause: _install
 lock collateral_ada borrow_usdc receive_address: _install
     npx tsx src/cli.ts lock {{collateral_ada}} {{borrow_usdc}} {{receive_address}}
 
+# Preprod experiment. Owner creates or cancels a grant. Solver runs protect.
+lock-protected collateral_ada borrow_usdc receive_address reserve_ada: build
+    node dist/cli.js lock {{quote(collateral_ada)}} {{quote(borrow_usdc)}} {{quote(receive_address)}} {{quote(reserve_ada)}}
+
+watch-wallet solver_url: build
+    node dist/cli.js watch-wallet {{quote(solver_url)}}
+
+protect txhash solver_url: build
+    node dist/cli.js protect {{quote(txhash)}} {{quote(solver_url)}}
+
+cancel-reserve txhash: build
+    node dist/cli.js cancel-reserve {{quote(txhash)}}
+
 # Refund the lock created by <txhash> (waits up to 15 minutes for it to open).
 refund txhash: _install
     npx tsx src/cli.ts refund {{txhash}}

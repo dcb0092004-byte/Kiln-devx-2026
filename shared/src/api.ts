@@ -6,6 +6,8 @@ import type { Market, OrderView, Position, SolverConfig, Terms } from "./types.j
 //
 //   GET  /health                   -> HealthResponse
 //   GET  /config                   -> SolverConfig
+//   GET  /usdcx-limit              -> UsdcxLimit (snapshot, no reservation)
+//   POST /preflight                { terms: Terms } -> { ok: true } (no order, no transaction)
 //   POST /orders                   CreateOrderRequest -> 201 CreateOrderResponse
 //                                  same lockTxHash again -> 200 with the same orderId
 //                                  bad input -> 400 ApiError
@@ -18,7 +20,11 @@ export const FRONTEND_DEV_ORIGIN = "http://localhost:3000";
 export const API_PATHS = {
   health: "/health",
   config: "/config",
+  usdcxLimit: "/usdcx-limit",
+  preflight: "/preflight",
   orders: "/orders",
+  priceDrop: (id: string) => `/orders/${encodeURIComponent(id)}/price-drop`,
+  reserveWatch: (id: string) => `/orders/${encodeURIComponent(id)}/reserve-watch`,
   order: (id: string) => `/orders/${encodeURIComponent(id)}`,
   positions: (owner: string) => `/positions?owner=${encodeURIComponent(owner)}`,
 } as const;
@@ -27,7 +33,11 @@ export const API_PATHS = {
 export const API_ROUTES = {
   health: "/health",
   config: "/config",
+  usdcxLimit: "/usdcx-limit",
+  preflight: "/preflight",
   orders: "/orders",
+  priceDrop: "/orders/:id/price-drop",
+  reserveWatch: "/orders/:id/reserve-watch",
   order: "/orders/:id",
   positions: "/positions",
 } as const;
@@ -35,6 +45,12 @@ export const API_ROUTES = {
 export interface HealthResponse {
   ok: true;
   mock: boolean;
+  priceDemo?: true;
+}
+
+/** Net principal in base units, after reserving the bridge fee and pending deliveries. */
+export interface UsdcxLimit {
+  maxPrincipal: string;
 }
 
 export type ConfigResponse = SolverConfig;

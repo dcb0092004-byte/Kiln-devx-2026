@@ -7,7 +7,10 @@ import type { Cip30Api } from "./wallet";
 // simulated: 2 s, then a random hash. Otherwise kiln-off-chain builds it, the
 // wallet signs and submits; that code loads only when needed (MeshJS is big).
 
+export type Protection = { amount: bigint; balance: bigint | null; stressPrice: number };
+
 export type LockInput = {
+  protection?: Protection;
   terms: Terms;
   /** The fee in lovelace (raised to the deployment's minimum). */
   feeLovelace: bigint;
@@ -27,5 +30,5 @@ export async function lockCollateral(input: LockInput): Promise<{ txHash: string
     throw new KilnError("WALLET_NOT_INSTALLED", "Connect a Cardano wallet to sign the lock");
   }
   const { lockWithWallet } = await import("./kiln-tx-live");
-  return lockWithWallet(input.wallet, input.terms, input.feeLovelace);
+  return lockWithWallet(input.wallet, input.terms, input.feeLovelace, input.protection);
 }

@@ -1,23 +1,32 @@
 "use client";
 
+import type { Profile, TermPreference } from "./agent";
+import type { Quote } from "./strategies";
 import type { Terms } from "@kiln/shared";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 // The borrow flow's state across pages (dev plan L1): kept in React state and
 // mirrored to sessionStorage, so a refresh does not lose it.
 
-export type TermPreference = "flexible" | "30d" | "90d";
+export type { TermPreference } from "./agent";
 
 export type FlowState = {
   /** USDC, as typed ("25" or "25.5"). */
   amount: string;
+  quote?: Quote;
+  mode?: "protected" | "standard";
+  marketSample?: boolean;
+  riskPreference?: Profile;
   termPreference: TermPreference;
   selectedMarketId?: string;
   /** The selected market's borrow APR when it was chosen (0.052 = 5.2%). */
   marketApr?: number;
   riskAccepted?: boolean;
+  acceptedPrice?: number;
   /** addr_test1... (USDCx on Cardano) or 0x... (USDC on Sepolia). Empty: the wallet's address. */
   receiveAddress?: string;
+  receiveChain?: Terms["receiveChain"];
+  pending?: { terms: Terms; lockTxHash: string };
   /** The terms of the last submitted lock. */
   terms?: Terms;
 };
@@ -42,8 +51,14 @@ export function FlowProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(KEY);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reading browser storage after hydration
-      if (saved) setFlow({ ...EMPTY_FLOW, ...(JSON.parse(saved) as FlowState) });
+      if (saved) {
+        const prior = JSON.parse(saved) as FlowState;
+        // Never reuse a pre-migration Smart Wallet quote or demo recipient.
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- restore saved flow after hydration
+        setFlow(prior.mode || prior.pending ? { ...EMPTY_FLOW, ...prior } : {
+          ...EMPTY_FLOW, amount: prior.amount ?? "", receiveChain: prior.receiveChain,
+        });
+      }
     } catch {
       // A corrupt entry is ignored.
     }

@@ -161,7 +161,7 @@ function fixture(terms) {
   return {
     control(input) { ({ live = live, minted = minted, refunded = refunded } = input); },
     async lock() { return lock; }, async live() { return live; },
-    async refunded() { return refunded; }, async tip() { return 200; }, async mint() { return minted; },
+    async positionChange() { return refunded ? { refunded } : undefined; }, async tip() { return 200; }, async mint() { return minted; },
   };
 }
 
@@ -312,4 +312,134 @@ test("a second signing process may not claim the same local database", t => {
   t.after(() => { first.close(); second.close(); rmSync(folder, { recursive: true, force: true }); });
   first.claimWriter();
   assert.throws(() => second.claimWriter(), /owns this database/);
+});
+
+test("position refresh updates collateral without rewriting signed terms or borrowing again", async t => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const terms = makeTerms({ borrowAmount: "25000000", collateralLovelace: "250000000" });
+  const cardano = fixture(terms);
+  const evm = fakeChain();
+  const conf = { ...config, publicConfig: { ...config.publicConfig, adaUsdPrice: 0.15 } };
+  const app = appFor({ conf, store, ready: true });
+  store.save({ id: hash, phase: "delivered", terms, commitment: termsCommitment(terms), borrowedAt: Date.now(),
+    createdAt: Date.now(), updatedAt: Date.now(), outputIndex: 0, lockHeight: 100 });
+  const position = async () => (await (await app.request("/positions?owner=" + terms.ownerAddress)).json())[0];
+  assert.ok(Math.abs((await position()).healthFactor - 0.975) < 1e-9);
+  cardano.positionChange = async () => ({ continuation: { hash: "55".repeat(32), index: 1, height: 101, collateral: "282051283" } });
+  await new Pipeline(store, cardano, evm, config, id => assert.fail(id)).tick();
+  assert.equal((await position()).topUpTxHash, "55".repeat(32));
+  assert.ok(Math.abs((await position()).healthFactor - 1.1) < 1e-8);
+  assert.equal(store.get(hash).terms.collateralLovelace, "250000000");
+  assert.deepEqual(evm.broadcasts, []);
+});
+
+test("preflight checks terms, routes and liquidity without registering or spending", async t => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const terms = makeTerms({ receiveChain: "ethereum-sepolia", receiveAsset: "USDC", receiveAddress: key });
+  const check = (app, patch = {}) => app.request("/preflight", {
+    method: "POST", body: JSON.stringify({ terms: { ...terms, ...patch } }),
+  });
+  const make = balance => {
+    const pipeline = new Pipeline(store, {}, { collateralNeeded: async () => 10n, balance: async () => balance }, config);
+    return appFor({ conf: config, store, ready: true, capacity: pipeline.capacity.bind(pipeline) });
+  };
+  assert.equal((await check(make(10n))).status, 200);
+  const insufficient = await check(make(9n));
+  assert.equal(insufficient.status, 503);
+  assert.equal((await insufficient.json()).error.code, "DELIVERY_UNAVAILABLE");
+  assert.equal((await check(make(10n), { collateralLovelace: "1" })).status, 400);
+  assert.equal((await check(make(10n), { receiveAddress: "0x" + "00".repeat(20) })).status, 400);
+  assert.equal((await check(appFor({ conf: config, store, ready: false }))).status, 503);
+  assert.equal(store.all().length, 0);
+});
+
+test("USDCx limit and preflight share the same net inventory, including existing reservations", async t => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  let inventory = 20_000_000n;
+  const evm = { bridgeReady: async () => true, collateralNeeded: async () => 0n,
+    balance: async token => token === CIRCLE_SEPOLIA_USDC ? inventory : 0n };
+  const pipeline = new Pipeline(store, {}, evm, config);
+  const options = { conf: config, store, ready: true, bridgeLimit: () => pipeline.bridgeLimit(),
+    capacity: terms => pipeline.capacity(terms) };
+  const app = appFor(options);
+  const limit = async () => (await (await app.request("/usdcx-limit")).json()).maxPrincipal;
+  const check = borrowAmount => app.request("/preflight", { method: "POST",
+    body: JSON.stringify({ terms: makeTerms({ borrowAmount }) }) });
+  assert.equal(await limit(), "15000000");
+  assert.equal((await check("15000000")).status, 200);
+  assert.equal((await check("15000001")).status, 503);
+  const terms = makeTerms({ borrowAmount: "4000000" });
+  store.save({ id: hash, phase: "borrowed", terms, bridgeFee: "5000000", commitment: termsCommitment(terms),
+    createdAt: Date.now(), updatedAt: Date.now() });
+  assert.equal(await limit(), "6000000");
+  assert.equal(await pipeline.bridgeLimit(hash), 15_000_000n);
+  inventory = 4_000_000n;
+  assert.equal(await limit(), "0");
+  inventory = 200_000_000n;
+  assert.equal(await limit(), "100000000");
+  const disabled = appFor({ ...options, conf: { ...config, bridgeFee: undefined } });
+  assert.equal((await disabled.request("/usdcx-limit")).status, 503);
+  evm.bridgeReady = async () => { throw new Error("RPC offline"); };
+  assert.equal((await app.request("/usdcx-limit")).status, 503);
+  assert.equal((await app.request("/config")).status, 200);
+});
+
+test("local price demo requires a live grant and isolates the drop until a real continuation", async t => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const origin = "http://127.0.0.1:3017";
+  let now = Date.now();
+  const terms = makeTerms({ collateralLovelace: "530000000", borrowAmount: "50000000" });
+  const commitment = termsCommitment(terms);
+  const expiresAt = now + 600_000;
+  const row = { id: hash, phase: "delivered", terms, commitment, refundAfter: String(expiresAt),
+    createdAt: now, updatedAt: now, borrowedAt: now, outputIndex: 0 };
+  store.save(row);
+  const other = "ee".repeat(32);
+  store.save({ ...row, id: other });
+  const options = { conf: { ...config, corsOrigins: [origin] }, ready: true, store, clock: () => now };
+  const app = appFor({ ...options, localPriceDemo: true });
+  const post = (api, path, body, from) => api.request("/orders/" + hash + "/" + path, {
+    method: "POST", headers: { "Content-Type": "application/json", ...(from && { Origin: from }) },
+    body: JSON.stringify(body) });
+  const reserveLovelace = "67950552";
+  const grant = { reserveLovelace, expiresAt, commitment };
+  const body = { reserveLovelace, ownerAddress: terms.ownerAddress, stressPrice: 0.141509 };
+  const watch = () => post(app, "reserve-watch", grant);
+  const run = () => post(app, "price-drop", body, origin);
+  const positions = async () => (await app.request("/positions?owner=" + terms.ownerAddress)).json();
+  assert.equal((await post(appFor(options), "price-drop", body, origin)).status, 404);
+  assert.equal((await run()).status, 409);
+  assert.equal((await post(app, "reserve-watch", grant, origin)).status, 403);
+  assert.equal((await post(app, "reserve-watch", { ...grant, commitment: hash })).status, 409);
+  assert.deepEqual(await (await watch()).json(), { trigger: false });
+  assert.equal((await positions())[0].priceDrop.state, "ready");
+  assert.equal((await post(app, "price-drop", body, "https://other.example")).status, 403);
+  assert.equal((await post(app, "price-drop", { ...body, stressPrice: 0.1 }, origin)).status, 409);
+  now += 61_000;
+  assert.equal((await run()).status, 409);
+  await watch();
+  assert.equal((await run()).status, 202);
+  assert.equal((await run()).status, 409);
+  assert.deepEqual(await (await watch()).json(), { trigger: true });
+  const [dropped, normal] = await positions();
+  assert.equal(dropped.adaUsdPrice, 0.141509);
+  assert.ok(dropped.healthFactor < 1);
+  assert.equal(normal.adaUsdPrice, 0.4);
+  assert.equal(normal.priceDrop, undefined);
+  assert.equal((await (await app.request("/config")).json()).adaUsdPrice, 0.4);
+  store.save({ ...row, continuation: { collateral: "597950552", hash: other, index: 0, height: 101 } });
+  const [confirmed] = await positions();
+  assert.equal(confirmed.priceDrop.state, "confirmed");
+  assert.equal(confirmed.priceDrop.topUpTxHash, other);
+  assert.equal(confirmed.adaUsdPrice, 0.4);
+  assert.equal((await run()).status, 409);
+  assert.equal((await watch()).status, 409);
+  store.save(row);
+  now = expiresAt;
+  assert.equal((await run()).status, 409);
+  assert.equal((await positions())[0].priceDrop.state, "expired");
 });

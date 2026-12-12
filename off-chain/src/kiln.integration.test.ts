@@ -76,7 +76,7 @@ async function newWallet(provider: YaciProvider): Promise<{ wallet: MeshWallet; 
 }
 
 (canRun ? describe : describe.skip)("Kiln on a Yaci devnet", () => {
-  it("locks, refuses an early refund and new locks while paused, refunds while paused", async () => {
+  it("locks, tops up with only the Solver, refuses an early refund and new locks while paused, refunds while paused", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
     const user = await newWallet(provider);
     const solver = await newWallet(provider);
@@ -86,6 +86,10 @@ async function newWallet(provider: YaciProvider): Promise<{ wallet: MeshWallet; 
     await provider.addressTopup(user.address, "10000");
     await provider.addressTopup(user.address, "10000");
     await poll(() => provider.fetchAddressUTxOs(user.address), (u) => u.length >= 3);
+
+    await provider.addressTopup(solver.address, "10");
+    await provider.addressTopup(solver.address, "100");
+    await poll(() => provider.fetchAddressUTxOs(solver.address), (u) => u.length >= 2);
 
     const network = await resolveNetwork(
       {
@@ -136,7 +140,8 @@ async function newWallet(provider: YaciProvider): Promise<{ wallet: MeshWallet; 
     const terms = makeTerms(now);
     const refundAfterMs = earliestRefundAfter(deployment, terms, now);
     const lockTx = await signAndSubmit(
-      await kiln.buildLock({ terms, feeLovelace: 2_000_000n, refundAfterMs, now }),
+      await kiln.buildLock({ terms, feeLovelace: 2_000_000n, refundAfterMs, now,
+        reserve: { amount: 32_051_283n, expiresAt: refundAfterMs } }),
     );
     await waitForTx(provider, lockTx, user.address);
 
@@ -155,11 +160,22 @@ async function newWallet(provider: YaciProvider): Promise<{ wallet: MeshWallet; 
       quantity: "2000000",
     });
 
+    // Only the Solver signs this second transaction. The owner can go offline.
+    const executor = new KilnContract({ provider, network, wallet: solver.wallet, deployment });
+    const reserveAddress = executor.getReserveScript().address;
+    const funds = (await provider.fetchAddressUTxOs(reserveAddress)).find(u => u.input.txHash === lockTx)!;
+    const topUp = await executor.buildTopUp(lockUtxo!, funds, 150_000n);
+    expect(topUp.signers.keyHashes).toEqual([deployment.solverPkh]);
+    await waitForTx(provider, await signAndSubmit(topUp), kiln.getScripts().lockAddress);
+    const updated = (await kiln.findLockByTx(topUp.txHash))!;
+    expect(decodeLockDatum(updated)).toEqual({ ...datum, collateral: 282_051_283n });
+    expect((await provider.fetchAddressUTxOs(reserveAddress)).some(u => u.input.txHash === lockTx)).toBe(false);
+
     // An early refund is rejected: by the builder's check, and by the chain
     // when the check is bypassed (the tx is not valid yet).
-    await expect(kiln.buildRefund(lockUtxo!)).rejects.toThrow(/Refund opens/);
+    await expect(kiln.buildRefund(updated)).rejects.toThrow(/Refund opens/);
     await expect(
-      (async () => signAndSubmit(await kiln.buildRefund(lockUtxo!, { now: refundAfterMs })))(),
+      (async () => signAndSubmit(await kiln.buildRefund(updated, { now: refundAfterMs })))(),
     ).rejects.toThrow();
 
     // Pause: a new lock is rejected by the validator.
@@ -182,7 +198,7 @@ async function newWallet(provider: YaciProvider): Promise<{ wallet: MeshWallet; 
 
     // Refund while paused, once refund_after has passed.
     await waitUntil(provider, refundAfterMs);
-    const refundTx = await signAndSubmit(await kiln.buildRefund(lockUtxo!, { now: refundAfterMs }));
+    const refundTx = await signAndSubmit(await kiln.buildRefund(updated, { now: refundAfterMs }));
     await waitForTx(provider, refundTx, user.address);
     // listLocks reads unspent outputs only; findLockByTx reads the lock tx's
     // outputs, spent or not.

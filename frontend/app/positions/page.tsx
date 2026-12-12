@@ -1,6 +1,6 @@
 "use client";
 
-import { fromBaseUnits, type KilnError, type Position } from "@kiln/shared";
+import { explorerTxUrl, fromBaseUnits, type KilnError, type Position } from "@kiln/shared";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -31,7 +31,7 @@ export default function PositionsPage() {
   useEffect(() => {
     if (!owner) return;
     let alive = true;
-    Promise.all([solver.getPositions(owner), solver.health().catch(() => undefined)]).then(
+    const poll = () => Promise.all([solver.getPositions(owner), solver.health().catch(() => undefined)]).then(
       ([p, health]) => {
         if (!alive) return;
         setPositions(p);
@@ -39,9 +39,14 @@ export default function PositionsPage() {
         setError(undefined);
       },
       (err) => alive && setError(toKilnError(err)),
-    );
+    ).finally(() => {
+      if (alive) timer = setTimeout(poll, 5000);
+    });
+    let timer: ReturnType<typeof setTimeout>;
+    void poll();
     return () => {
       alive = false;
+      clearTimeout(timer);
     };
   }, [owner, attempt]);
 
@@ -92,7 +97,7 @@ export default function PositionsPage() {
             <dl className="grid grid-cols-2 gap-4">
               <div>
                 <dt className={label}>{t("positions.collateral")}</dt>
-                <dd className="figure mt-1 text-xl">{formatAda(Number(fromBaseUnits(p.collateralLovelace)), 0)}</dd>
+                <dd className="figure mt-1 text-xl">{formatAda(Number(fromBaseUnits(p.collateralLovelace)), 6)}</dd>
               </div>
               <div>
                 <dt className={label}>{t("positions.borrowed")}</dt>
@@ -112,6 +117,15 @@ export default function PositionsPage() {
               </div>
             </dl>
             <HealthGauge hf={p.healthFactor} label={t("positions.hf")} />
+            {p.topUpTxHash && <a href={explorerTxUrl("cardano-preprod", p.topUpTxHash)}
+              target="_blank" rel="noopener noreferrer" className="rounded-xl bg-glaze-soft p-3 text-sm font-semibold text-glaze">
+              {t("protect.confirmed")} · {shortAddress(p.topUpTxHash)} ↗
+            </a>}
+            {p.priceDrop && p.ownerAddress === owner && p.status === "active" && (
+              <Link href={`/simulate/${p.orderId}`} className={btnPrimary}>
+                {t(p.priceDrop.state === "running" ? "drop.track" : p.topUpTxHash ? "drop.replay" : "drop.open")} →
+              </Link>
+            )}
             <button
               type="button"
               className={`${btnGhost} self-start`}

@@ -1,0 +1,35 @@
+{
+  "network": "preprod",
+  "settings": {
+    "policyId": "0d43b98074c7b5f3b579cdcdd9b358117a7dd7d7cd17ddfcc24106f8",
+    "tokenName": "73657474696e6773",
+    "address": "addr_test1wqx58wvqwnrmtua408xumkdntqgh5lwh6lx30h0ucfqsd7qymqs5g"
+  },
+  "settingsDeployment": {
+    "seedUtxo": {
+      "txHash": "dea7c8dabc53cd298b72daa645c53d1493299b6a030bc797d2185c782ff34ab7",
+      "outputIndex": 0
+    },
+    "authKeyHash": "c655bd1c87defa8fab695a086548e750092d8367ab90ff94bd8fd8de",
+    "applyDelay": 0
+  },
+  "settingsTxHash": "eedd07e2f810b2dcecb1e3f96756a0b9932f878362d42bad05d1cd3d6d5c262f",
+  "minFeeLovelace": "1500000",
+  "minRefundDelayMs": 3600000,
+  "solverPkh": "1d879d01ffaa7b881436bf73fe8c06608a94087b7f627fafa8fd941f",
+  "policyId": "d7f40a6ba4555c0c5bd063a11855e4e2c4ef5e994c1d17fc68464b1a",
+  "lockAddress": "addr_test1wrtlgznt5324crzm6p36zxz4un3vfm67n9xp69ludprykxszvewgm",
+  "feeAddress": "addr_test1vqwc08gpl748hzq5x6lh8l5vqesg49qg0dlkyla04r7eg8c3y3ys7",
+  "smartWallet": {
+    "ownerAddress": "addr_test1qrr9t0gusl004ratd9dqse2guagqjtvrv74eplu5hk8a3hntp8urv0d3ekvaasf9qfe3jctllzqhysgey0zfy5ud2ddsmaut80",
+    "settingsSeed": {
+      "outputIndex": 2,
+      "txHash": "4475a08acfa4e80ac4978b7844033ec53d3d60cb7db6a6e88587358f1630dee9"
+    },
+    "walletSeed": {
+      "outputIndex": 1,
+      "txHash": "ab799a4e0489b1e2b80a229b5217dc60b58a7322e78c63044e1bf4da09d73cc2"
+    },
+    "walletTokenName": "4b696c6e44656d6f"
+  }
+}

@@ -42,7 +42,7 @@ const cardano = {
   async lock() { return { index: 0, time: Date.now(), height: 100,
     datum: { owner: credentials(terms.ownerAddress).payment, collateral: BigInt(terms.collateralLovelace),
       borrow: BigInt(terms.borrowAmount), commitment, refundAfter: BigInt(Date.now() + 3600_000) } }; },
-  async live() { return true; }, async refunded() { return false; },
+  async live() { return true; }, async positionChange() {},
 };
 const store = new Store(":memory:");
 try {

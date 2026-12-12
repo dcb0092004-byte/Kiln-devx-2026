@@ -2,6 +2,8 @@
 
 The path follows section 12 of the dev plan. Each step lists what to say, what to click, and what the screen should show. Times add up to about three minutes.
 
+To demonstrate one-signature Smart Wallet funding and automatic liquidation protection, follow the [Preprod browser flow](auto-top-up.md#browser-flow).
+
 Two ways to run it:
 
 - **Simulated** (the deployed site, or `just solver-mock` and `just frontend`): use the demo wallet. The lock takes 2 seconds and nothing is signed; the three stages complete about 15 seconds after the order is created.

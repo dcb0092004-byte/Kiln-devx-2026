@@ -1,18 +1,18 @@
-import { AAVE_SEPOLIA_POOL, AAVE_SEPOLIA_WETH, CIRCLE_SEPOLIA_USDC, XRESERVE_SEPOLIA } from "@kiln/shared";
+import { type Terms, AAVE_SEPOLIA_POOL, AAVE_SEPOLIA_WETH, CIRCLE_SEPOLIA_USDC, XRESERVE_SEPOLIA } from "@kiln/shared";
 import type { Address } from "viem";
 import { matchesLock, type Cardano } from "./cardano.js";
 import type { Config } from "./config.js";
 import { Outbox, type Evm } from "./evm.js";
 import type { Failure, Order, Store } from "./store.js";
 
-type CardanoReader = Pick<Cardano, "lock" | "live" | "refunded" | "tip" | "mint">;
+type CardanoReader = Pick<Cardano, "lock" | "live" | "positionChange" | "tip" | "mint">;
 type Sepolia = Pick<Evm, "prepare" | "broadcast" | "receipt" | "balance" | "allowance" | "approve" | "collateralNeeded" |
   "supply" | "borrow" | "transfer" | "bridgeReady" | "deposit" | "verifyBorrow" | "verifyTransfer" | "depositEvidence">;
 
 export class Pipeline {
   private running = false;
   private outbox: Outbox;
-  private refundChecked = new Map<string, number>();
+  private positionChecked = new Map<string, number>();
 
   constructor(
     private store: Store,
@@ -46,9 +46,10 @@ export class Pipeline {
         try {
           if (!signs(order) || order.id === signer) await this.step(order);
           const current = this.store.get(order.id)!;
-          if (current.borrowedAt !== undefined && !current.refunded && Date.now() >= (this.refundChecked.get(order.id) ?? 0)) {
-            this.refundChecked.set(order.id, Date.now() + 60_000);
-            if (await this.cardano.refunded(current)) this.save(current, { refunded: true });
+          if (current.borrowedAt !== undefined && !current.refunded && Date.now() >= (this.positionChecked.get(order.id) ?? 0)) {
+            this.positionChecked.set(order.id, Date.now() + 60_000);
+            const change = await this.cardano.positionChange(current);
+            if (change) this.save(current, change);
           }
         } catch { this.report(order.id); }
       }
@@ -92,19 +93,36 @@ export class Pipeline {
     return true;
   }
 
-  private async reserveBridge(order: Order, principal: bigint) {
+  // Read-only preflight. Capacity is not reserved until a verified lock arrives.
+  async capacity(terms: Terms) {
+    const principal = BigInt(terms.borrowAmount);
+    const [needed, weth] = await Promise.all([
+      this.evm.collateralNeeded(principal, this.config.minHealthWad), this.evm.balance(AAVE_SEPOLIA_WETH),
+    ]);
+    if (needed > weth) return "Solver WETH collateral is insufficient";
+    if (terms.receiveChain === "cardano-preprod") return this.bridgeIssue(principal);
+  }
+
+  async bridgeLimit(excludeId?: string) {
     const fee = this.config.bridgeFee;
-    if (fee === undefined || !await this.evm.bridgeReady()) {
-      this.fail(order, "borrow", "NETWORK_ERROR", "USDCx delivery is unavailable");
-      return;
-    }
-    const remaining = this.store.all().filter(row => row.id !== order.id && row.bridgeFee !== undefined &&
+    if (fee === undefined || !await this.evm.bridgeReady()) return undefined;
+    const remaining = this.store.all().filter(row => row.id !== excludeId && row.bridgeFee !== undefined &&
       !["relaying", "delivered", "failed"].includes(row.phase))
       .reduce((sum, row) => sum + BigInt(row.terms.borrowAmount) + BigInt(row.bridgeFee!), 0n);
-    if (await this.evm.balance(CIRCLE_SEPOLIA_USDC) < principal + fee + remaining) {
-      this.fail(order, "borrow", "NETWORK_ERROR", "Solver Circle USDC inventory is insufficient");
-      return;
-    }
+    const net = await this.evm.balance(CIRCLE_SEPOLIA_USDC) - fee - remaining;
+    return net > 0n ? net : 0n;
+  }
+
+  private async bridgeIssue(principal: bigint, excludeId?: string) {
+    const limit = await this.bridgeLimit(excludeId);
+    if (limit === undefined) return "USDCx delivery is unavailable";
+    if (principal > limit) return "Solver Circle USDC inventory is insufficient";
+  }
+
+  private async reserveBridge(order: Order, principal: bigint) {
+    const issue = await this.bridgeIssue(principal, order.id);
+    if (issue) return this.fail(order, "borrow", "NETWORK_ERROR", issue);
+    const fee = this.config.bridgeFee!;
     this.save(order, { bridgeFee: fee.toString(), bridgeStart: await this.cardano.tip() });
   }
 

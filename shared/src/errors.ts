@@ -6,6 +6,8 @@ export const ERROR_CODES = [
   "WALLET_NOT_INSTALLED",
   /** Frontend or Solver: a request or a chain submission failed. */
   "NETWORK_ERROR",
+  /** Preflight rejected the requested route or amount before locking. */
+  "DELIVERY_UNAVAILABLE",
   /** Frontend: the user rejected the signature in the wallet. */
   "SIGN_REJECTED",
   /** The deliver stage has not confirmed after 15 minutes. */

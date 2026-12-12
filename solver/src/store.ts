@@ -26,6 +26,7 @@ export type Order = {
   deliverySubmittedAt?: number;
   bridgeFee?: string;
   bridgeStart?: number;
+  continuation?: { hash: string; index: number; height: number; collateral: string };
   refunded?: boolean;
   error?: Failure;
 };

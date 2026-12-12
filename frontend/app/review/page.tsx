@@ -1,6 +1,7 @@
 "use client";
 
-import { type KilnError, parseTerms, RECEIVE_ASSET_FOR, type ReceiveChain } from "@kiln/shared";
+import { KilnError, parseTerms, RECEIVE_ASSET_FOR, type ReceiveChain } from "@kiln/shared";
+import { chosen, orderFee } from "@/lib/strategies";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -9,13 +10,13 @@ import { ErrorNotice } from "@/components/error-notice";
 import { MissingStep } from "@/components/missing-step";
 import { Modal } from "@/components/modal";
 import { Steps } from "@/components/steps";
+import { Reserve } from "@/components/reserve";
 import { USE_TX_STUB } from "@/lib/env";
 import { toKilnError } from "@/lib/errors";
-import { feeLovelace, formatAda, formatPercent, formatUsd, originationFee, userApr } from "@/lib/fees";
+import { formatAda, formatPercent, formatUsd, userApr } from "@/lib/fees";
 import { useFlow } from "@/lib/flow";
 import { useI18n } from "@/lib/i18n";
 import { lockCollateral } from "@/lib/kiln-tx";
-import { AAVE_SEPOLIA_SAMPLE } from "@/lib/markets/fixtures";
 import { requiredCollateralAda } from "@/lib/risk";
 import { buildTerms, MOCK_FAILURE_NONCE } from "@/lib/terms";
 import { solver } from "@/lib/solver-client";
@@ -32,11 +33,12 @@ export default function ReviewPage() {
   const { t } = useI18n();
   const router = useRouter();
   const { flow, hydrated, update } = useFlow();
-  const { config } = useSolverConfig();
+  const { config, offline } = useSolverConfig();
   const { connected } = useWallet();
-  const [chain, setChain] = useState<ReceiveChain>(
-    flow.receiveAddress?.startsWith("0x") ? "ethereum-sepolia" : "cardano-preprod",
-  );
+  const chain = flow.pending?.terms.receiveChain ?? flow.receiveChain;
+  const [protect, setProtect] = useState(false);
+  const owner = connected?.address;
+  const funds = USE_TX_STUB && connected?.demo ? null : connected?.lovelace;
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [checked, setChecked] = useState(false);
   const [demoFail, setDemoFail] = useState(false);
@@ -44,31 +46,48 @@ export default function ReviewPage() {
   const [error, setError] = useState<KilnError>();
 
   if (!hydrated) return null;
-  if (amountError(flow.amount, config.maxBorrowUsdc) !== null || !flow.selectedMarketId || !flow.riskAccepted) {
+  if (!chain) return <MissingStep />;
+  if (!config) return <p role="status">{t(offline ? "common.solverOffline" : "protect.wait")}</p>;
+  if (!flow.pending && (!flow.mode || flow.marketApr === undefined || amountError(flow.amount, config.maxBorrowUsdc) !== null || !flow.selectedMarketId || !flow.riskAccepted)) {
     return <MissingStep />;
   }
 
   const borrow = Number(flow.amount);
   const price = config.adaUsdPrice;
-  const collateral = requiredCollateralAda(borrow, price, config.maxLtv);
-  const feeUsd = originationFee(borrow);
-  const feeAda = feeUsd / price;
-  const apr = userApr(flow.marketApr ?? AAVE_SEPOLIA_SAMPLE.borrowApr, config.spreadApr);
+  const strategy = chosen(flow.quote, config, flow.amount, owner);
+  const collateral = strategy?.collateral ?? requiredCollateralAda(borrow, price, config.maxLtv);
+  const fee = orderFee(flow.amount, config);
+  const apr = flow.marketApr === undefined ? undefined : userApr(flow.marketApr, config.spreadApr);
 
   // The address field: empty means "my wallet's address" for Cardano.
   const typed = flow.receiveAddress ?? "";
   const address = chain === "cardano-preprod" && typed === "" ? (connected?.address ?? "") : typed;
   const addressError = address === "" ? null : receiveAddressError(chain, address);
   const asset = RECEIVE_ASSET_FOR[chain];
-  const ready = connected !== undefined && address !== "" && addressError === null;
+  const stale = flow.acceptedPrice !== price || (flow.mode === "protected" ? (!strategy || flow.quote?.intent.receiveChain !== chain ||
+    funds === undefined || (funds === null ? null : String(funds)) !== flow.quote?.balance) : !!flow.quote);
+  const protection = strategy && !stale && funds !== undefined
+    ? { amount: strategy.reserve, balance: funds, stressPrice: strategy.stressPrice } : undefined;
+  const low = funds != null && funds <= BigInt(collateral) * 1_000_000n + fee + (strategy?.reserve ?? 0n);
+  const ready = !stale && !low && (!strategy || (protect && !!protection)) && !flow.pending &&
+    connected?.networkId === 0 && funds !== undefined && address !== "" && addressError === null;
 
-  const switchChain = (next: ReceiveChain) => {
-    setChain(next);
-    update({ receiveAddress: "" });
+  const register = async (request: NonNullable<typeof flow.pending>) => {
+    setPhase("posting");
+    try {
+      const { orderId } = await solver.createOrder(request);
+      if (orderId !== request.lockTxHash) throw new KilnError("COMMITMENT_MISMATCH", "Unexpected order ID");
+      update({ terms: request.terms, pending: undefined, mode: undefined, quote: undefined, riskAccepted: false, receiveAddress: "", selectedMarketId: undefined, marketApr: undefined });
+      router.push(`/progress/${orderId}`);
+    } catch (err) {
+      setError(toKilnError(err));
+    } finally {
+      setPhase("idle");
+    }
   };
 
   const submit = async () => {
-    if (!connected) return;
+    if (!connected || !ready) return;
     setError(undefined);
     const terms = buildTerms({
       marketId: flow.selectedMarketId!,
@@ -82,17 +101,26 @@ export default function ReviewPage() {
     try {
       parseTerms(terms);
       setPhase("signing");
+      const [current, health] = await Promise.all([solver.config(), solver.health()]);
+      if (current.adaUsdPrice !== price || current.maxLtv !== config.maxLtv || current.liquidationThreshold !== config.liquidationThreshold ||
+          current.spreadApr !== config.spreadApr || orderFee(flow.amount, current) !== fee ||
+          amountError(flow.amount, current.maxBorrowUsdc) || !health.ok || health.mock !== USE_TX_STUB ||
+          (flow.quote && !chosen(flow.quote, current, flow.amount, owner))) {
+        throw new KilnError("INVALID_REQUEST", t("protect.price"));
+      }
+      if (!USE_TX_STUB && (await solver.preflight(terms)).ok !== true) {
+        throw new KilnError("NETWORK_ERROR", "Solver preflight failed");
+      }
       const { txHash } = await lockCollateral({
+        protection,
         terms,
-        feeLovelace: feeLovelace(feeUsd, price),
+        feeLovelace: fee,
         wallet: connected.api,
       });
-      setPhase("posting");
-      const { orderId } = await solver.createOrder({ terms, lockTxHash: txHash });
-      update({ terms });
-      setPhase("idle");
+      const pending = { terms, lockTxHash: txHash };
+      update({ pending });
       setConfirmOpen(false);
-      router.push(`/progress/${orderId}`);
+      await register(pending);
     } catch (err) {
       setError(toKilnError(err));
       setPhase("idle");
@@ -101,8 +129,8 @@ export default function ReviewPage() {
 
   const rows: [string, string][] = [
     [t("review.amount"), formatUsd(borrow)],
-    [t("review.apr"), formatPercent(apr)],
-    [t("review.fee"), `${formatUsd(feeUsd)} ≈ ${formatAda(feeAda)}`],
+    [t("review.apr"), apr === undefined ? "—" : formatPercent(apr) + (flow.marketSample ? " · " + t("compare.source.sample") : "")],
+    [t("review.fee"), formatAda(Number(fee) / 1e6, 6)],
     [t("review.lock"), formatAda(collateral, 0)],
     [t("review.eta"), `${ETA_MINUTES[chain]} min`],
   ];
@@ -112,33 +140,15 @@ export default function ReviewPage() {
       <Steps current={3} />
       <h1 className={h1}>{t("review.title")}</h1>
 
+      {strategy && <p className="mt-3 text-glaze">{t(`plan.${strategy.id}`)} · {t("protect.grant")} {formatAda(Number(strategy.reserve) / 1e6, 6)}</p>}
+      {stale && !flow.pending &&
+        <button type="button" className={btnGhost} onClick={() => router.push("/")}>{t("plan.refresh")} →</button>}
       <div className="mt-8 grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
         <section className="tile space-y-6 p-6 sm:p-8">
-          <fieldset>
-            <legend className={label}>{t("review.receive")}</legend>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {(["cardano-preprod", "ethereum-sepolia"] as const).map((c) => (
-                <label
-                  key={c}
-                  className={`cursor-pointer rounded-xl border p-4 transition ${
-                    chain === c ? "border-ink bg-ink text-paper" : "border-line bg-paper hover:border-ink"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="chain"
-                    className="sr-only"
-                    checked={chain === c}
-                    onChange={() => switchChain(c)}
-                  />
-                  <span className="block font-display text-2xl">{RECEIVE_ASSET_FOR[c]}</span>
-                  <span className={`text-xs ${chain === c ? "text-paper/70" : "text-ink-soft"}`}>
-                    {t(c === "cardano-preprod" ? "review.receiveCardano" : "review.receiveSepolia")}
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <div>
+            <p className={label}>{t("review.receive")}</p>
+            <p className="mt-2 font-display text-xl">{t(chain === "cardano-preprod" ? "review.receiveCardano" : "review.receiveSepolia")}</p>
+          </div>
 
           <div>
             <label htmlFor="address" className={label}>
@@ -161,6 +171,16 @@ export default function ReviewPage() {
             </p>
           </div>
 
+          {protection && <section className="rounded-xl border border-glaze/30 bg-glaze-soft/50 p-4">
+            <h2 className={label}>{t("protect.title")}</h2>
+            <Reserve {...protection} collateral={collateral} borrow={borrow} fee={fee} />
+            <label className="mt-3 flex items-center gap-2 font-semibold">
+              <input id="protect" type="checkbox" className="size-5 accent-[var(--color-glaze)]" disabled={!!flow.pending}
+                checked={protect} onChange={e => setProtect(e.target.checked)} />
+              {t("protect.enable")}
+            </label>
+          </section>}
+          {low && <p className="text-sm text-clay">{t("protect.low")}</p>}
           {!connected && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-line p-4">
               <span className="text-sm text-ink-soft">{t("wallet.needed")}</span>
@@ -193,7 +213,11 @@ export default function ReviewPage() {
             </>
           )}
           <div className="mt-auto pt-6">
-            {error && !confirmOpen && <ErrorNotice error={error} onRetry={() => setConfirmOpen(true)} />}
+            {error && !confirmOpen && <ErrorNotice error={error} />}
+            {flow.pending && <div className="space-y-2">
+              <p>{t("protect.retry")}</p>
+              <button className={btnGhost} disabled={phase !== "idle"} onClick={() => void register(flow.pending!)}>{t("protect.resume")}</button>
+            </div>}
             <button
               type="button"
               className={`${btnPrimary} mt-4 w-full py-3.5 text-base`}
@@ -228,6 +252,7 @@ export default function ReviewPage() {
         <p className="mt-1 break-all rounded-xl border border-line bg-bone p-3 font-mono text-base leading-relaxed">
           {address}
         </p>
+        {protection && <Reserve {...protection} collateral={collateral} borrow={borrow} fee={fee} />}
         <label className="mt-5 flex cursor-pointer items-center gap-3 font-semibold">
           <input
             type="checkbox"
@@ -247,7 +272,7 @@ export default function ReviewPage() {
           <button type="button" className={btnGhost} onClick={() => setConfirmOpen(false)} disabled={phase !== "idle"}>
             {t("review.modal.cancel")}
           </button>
-          <button type="button" className={btnPrimary} disabled={!checked || phase !== "idle"} onClick={submit}>
+          <button type="button" className={btnPrimary} disabled={!ready || !checked || phase !== "idle"} onClick={submit}>
             {phase === "signing" ? t("review.signing") : phase === "posting" ? t("review.posting") : t("review.modal.sign")}
           </button>
         </div>

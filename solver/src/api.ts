@@ -3,9 +3,10 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { isAddress, zeroAddress } from "viem";
-import { API_ROUTES, DELIVERY_DELAYED_AFTER_MS, FRONTEND_DEV_ORIGIN, KilnError, explorerTxUrl,
-  parseTerms, termsCommitment, type ErrorCode, type OrderView, type Position, type Stage, type Terms } from "@kiln/shared";
+import { API_ROUTES, RISK_PARAMS, DELIVERY_DELAYED_AFTER_MS, FRONTEND_DEV_ORIGIN, KilnError, explorerTxUrl,
+  parseTerms, termsCommitment, type ErrorCode, type OrderView, type Position, type Stage, type Terms, type UsdcxLimit } from "@kiln/shared";
 import { credentials, encodeRecipient } from "./cardano.js";
+import { installPriceDemo } from "./price-demo.js";
 import { market, type Config } from "./config.js";
 import type { Order, Store } from "./store.js";
 
@@ -15,6 +16,9 @@ type Options = {
   conf: Pick<Config, "mock" | "adaPriceBase" | "maxBorrowBase" | "publicConfig" | "bridgeFee"> & Partial<Pick<Config, "corsOrigins">>;
   store: Store;
   ready: boolean;
+  localPriceDemo?: boolean;
+  bridgeLimit?: () => Promise<bigint | undefined>;
+  capacity?: (terms: Terms) => Promise<string | undefined>;
   clock?: () => number;
 };
 
@@ -64,18 +68,16 @@ export function toView(row: Order, now: number, mock: boolean): OrderView {
 }
 
 function position(order: Order, adaUsdPrice: number): Position {
-  const { ownerAddress, collateralLovelace, borrowAmount, borrowAsset, marketId } = order.terms;
-  const liquidationPriceUsd = Number(borrowAmount) / (Number(collateralLovelace) * 0.65);
-  return { orderId: order.id, ownerAddress, collateralLovelace, borrowAmount, borrowAsset, marketId,
+  const { ownerAddress, borrowAmount, borrowAsset, marketId } = order.terms;
+  const collateralLovelace = order.continuation?.collateral ?? order.terms.collateralLovelace;
+  const liquidationPriceUsd = Number(borrowAmount) / (Number(collateralLovelace) * RISK_PARAMS.liquidationThreshold);
+  return { ...(order.continuation ? { topUpTxHash: order.continuation.hash } : {}),
+    orderId: order.id, ownerAddress, collateralLovelace, borrowAmount, borrowAsset, marketId,
     adaUsdPrice, liquidationPriceUsd, healthFactor: adaUsdPrice / liquidationPriceUsd, status: order.refunded ? "refunded" : "active" };
 }
 
-function parseOrder(body: unknown, conf: Options["conf"]) {
-  if (!body || typeof body !== "object" || !("lockTxHash" in body) || !("terms" in body) ||
-      typeof body.lockTxHash !== "string" || !/^[a-fA-F0-9]{64}$/.test(body.lockTxHash)) {
-    throw new KilnError("INVALID_REQUEST", "Expected terms and a 64-digit lockTxHash");
-  }
-  const terms = parseTerms(body.terms);
+function validateTerms(input: unknown, conf: Options["conf"]) {
+  const terms = parseTerms(input);
   if (terms.marketId !== market) throw new KilnError("INVALID_REQUEST", "Unsupported market");
   try {
     if (credentials(terms.ownerAddress).type & 1) throw new Error();
@@ -89,6 +91,15 @@ function parseOrder(body: unknown, conf: Options["conf"]) {
   if (borrow * 4n * 1_000_000n > collateral * conf.adaPriceBase) {
     throw new KilnError("LTV_TOO_HIGH", "Borrow amount exceeds 25% of collateral value");
   }
+  return terms;
+}
+
+function parseOrder(body: unknown, conf: Options["conf"]) {
+  if (!body || typeof body !== "object" || !("lockTxHash" in body) || !("terms" in body) ||
+      typeof body.lockTxHash !== "string" || !/^[a-fA-F0-9]{64}$/.test(body.lockTxHash)) {
+    throw new KilnError("INVALID_REQUEST", "Expected terms and a 64-digit lockTxHash");
+  }
+  const terms = validateTerms(body.terms, conf);
   return { id: body.lockTxHash.toLowerCase(), terms, commitment: termsCommitment(terms) };
 }
 
@@ -102,20 +113,53 @@ export function originAllowed(patterns: string[], origin: string) {
   });
 }
 
-export function appFor({ conf, store, ready, clock = Date.now }: Options) {
+export function appFor({ conf, store, ready, capacity, bridgeLimit, localPriceDemo, clock = Date.now }: Options) {
   const app = new Hono();
   const origins = conf.corsOrigins ?? [FRONTEND_DEV_ORIGIN];
   app.use("*", cors({ origin: origin => originAllowed(origins, origin) ? origin : null }));
   const err = (code: ErrorCode, message: string) => ({ error: { code, message } });
-  app.get(API_ROUTES.health, c => c.json({ ok: true as const, mock: conf.mock }));
+  const describe = localPriceDemo && ready && !conf.mock
+    ? installPriceDemo(app, store, clock, origins, conf.publicConfig.adaUsdPrice) : undefined;
+  app.get(API_ROUTES.health, c => c.json({ ok: true as const, mock: conf.mock, ...(describe && { priceDemo: true }) }));
   app.get(API_ROUTES.config, c => c.json(conf.publicConfig));
+  app.get(API_ROUTES.usdcxLimit, async c => {
+    c.header("Cache-Control", "no-store");
+    try {
+      const net = conf.mock ? conf.maxBorrowBase : ready && conf.bridgeFee !== undefined ? await bridgeLimit?.() : undefined;
+      if (net === undefined) return c.json(err("DELIVERY_UNAVAILABLE", "USDCx delivery is unavailable"), 503);
+      const maxPrincipal = (net < conf.maxBorrowBase ? net : conf.maxBorrowBase).toString();
+      return c.json({ maxPrincipal } satisfies UsdcxLimit);
+    } catch {
+      return c.json(err("NETWORK_ERROR", "Could not verify USDCx inventory"), 503);
+    }
+  });
+  const routeAvailable = (terms: Terms) => conf.mock ||
+    (ready && (terms.receiveChain !== "cardano-preprod" || conf.bridgeFee !== undefined));
+  app.post(API_ROUTES.preflight, bodyLimit({ maxSize: 8192 }), async c => {
+    const body = await c.req.json().catch(() => null);
+    if (!body?.terms) return c.json(err("INVALID_REQUEST", "Missing terms"), 400);
+    const terms = validateTerms(body.terms, conf);
+    if (terms.expiresAt <= clock()) return c.json(err("QUOTE_EXPIRED", "The quote expired"), 400);
+    if (!routeAvailable(terms) || (!conf.mock && !capacity)) {
+      return c.json(err("DELIVERY_UNAVAILABLE", "This Solver delivery route is unavailable"), 503);
+    }
+    if (!conf.mock && capacity) {
+      try {
+        const issue = await capacity(terms);
+        if (issue) return c.json(err("DELIVERY_UNAVAILABLE", issue), 503);
+      } catch {
+        return c.json(err("NETWORK_ERROR", "Could not verify Solver liquidity"), 503);
+      }
+    }
+    return c.json({ ok: true });
+  });
   app.post(API_ROUTES.orders, bodyLimit({ maxSize: 8192, onError: c => c.json(err("INVALID_REQUEST", "Order body is too large"), 400) }), async c => {
     let body: unknown;
     try { body = await c.req.json(); } catch { return c.json(err("INVALID_REQUEST", "Invalid JSON body"), 400); }
     const order = parseOrder(body, conf);
     const previous = store.get(order.id);
     if (previous?.commitment === order.commitment) return c.json({ orderId: order.id }, 200);
-    if (!conf.mock && (!ready || (order.terms.receiveChain === "cardano-preprod" && conf.bridgeFee === undefined))) {
+    if (!routeAvailable(order.terms)) {
       return c.json(err("NETWORK_ERROR", "This Solver delivery route is unavailable"), 503);
     }
     if (conf.mock && order.terms.expiresAt < clock()) return c.json(err("QUOTE_EXPIRED", "The quote expired"), 400);
@@ -127,16 +171,22 @@ export function appFor({ conf, store, ready, clock = Date.now }: Options) {
   });
   app.get(API_ROUTES.order, c => {
     const value = store.get(c.req.param("id").toLowerCase());
-    return value ? c.json(toView(value, clock(), conf.mock)) : c.json(err("INVALID_REQUEST", "Order not found"), 404);
+    c.header("Cache-Control", "no-store");
+    return value ? c.json({ ...toView(value, clock(), conf.mock), priceDrop: describe?.(value) }) : c.json(err("INVALID_REQUEST", "Order not found"), 404);
   });
   app.get(API_ROUTES.positions, c => {
+    c.header("Cache-Control", "no-store");
     const owner = c.req.query("owner");
     try { if (!owner || credentials(owner).type & 1) throw new Error(); }
     catch { return c.json(err("INVALID_REQUEST", "Expected owner payment address"), 400); }
     const now = clock();
     return c.json(store.all().filter(row => row.terms.ownerAddress === owner &&
       (conf.mock ? toView(row, now, true).stages[2].state === "confirmed" : row.borrowedAt !== undefined))
-      .map(row => position(row, conf.publicConfig.adaUsdPrice)));
+      .map(row => {
+        const priceDrop = describe?.(row);
+        const price = priceDrop?.state === "running" ? priceDrop.stressPrice : conf.publicConfig.adaUsdPrice;
+        return { ...position(row, price), priceDrop };
+      }));
   });
   app.notFound(c => c.json(err("INVALID_REQUEST", "Endpoint not found"), 404));
   app.onError((error, c) => error instanceof KilnError

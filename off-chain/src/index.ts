@@ -15,4 +15,5 @@ export * from "./settings.js";
 // (file:) and installs its own copy would otherwise hold two: a provider or
 // wallet from the other copy does not see this one's UTxO cache cleared after
 // a submit, and the next build selects inputs that were just spent.
-export { BlockfrostProvider, MeshWallet, YaciProvider } from "@meshsdk/core";
+export * from "./smart-wallet.js";
+export { KoiosProvider, BlockfrostProvider, MeshWallet, YaciProvider } from "@meshsdk/core";

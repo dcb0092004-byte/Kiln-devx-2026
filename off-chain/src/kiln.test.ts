@@ -186,19 +186,21 @@ describe.runIf(bundled)("buildLock argument checks", () => {
 });
 
 describe.runIf(bundled)("isLock", () => {
-  const { policyId, lockAddress } = deriveKilnScripts(deployment(), "preprod");
-  const utxo = (overrides: Partial<UTxO["output"]> = {}): UTxO => ({
-    input: { txHash: "ee".repeat(32), outputIndex: 0 },
-    output: {
-      address: lockAddress,
-      amount: [
-        { unit: "lovelace", quantity: "250000000" },
-        { unit: receiptUnit(policyId, DATUM.termsCommitment), quantity: "1" },
-      ],
-      plutusData: serializeData(lockDatumData(DATUM)),
-      ...overrides,
-    },
-  });
+  function utxo(overrides: Partial<UTxO["output"]> = {}): UTxO {
+    const { policyId, lockAddress } = deriveKilnScripts(deployment(), "preprod");
+    return {
+      input: { txHash: "ee".repeat(32), outputIndex: 0 },
+      output: {
+        address: lockAddress,
+        amount: [
+          { unit: "lovelace", quantity: "250000000" },
+          { unit: receiptUnit(policyId, DATUM.termsCommitment), quantity: "1" },
+        ],
+        plutusData: serializeData(lockDatumData(DATUM)),
+        ...overrides,
+      },
+    };
+  }
 
   it("accepts a lock with its receipt", () => {
     const contract = offlineContract();

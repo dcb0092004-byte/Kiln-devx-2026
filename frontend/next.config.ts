@@ -7,6 +7,9 @@ import type { NextConfig } from "next";
 // root: files outside the root are not resolved.
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  outputFileTracingIncludes: {
+    "/api/agent/plan": ["./agent/run.py", "./agent/plan.patch.yml", "./agent/skills/wallet-plan/SKILL.md"],
+  },
   partialPrefetching: true,
   turbopack: {
     root: path.join(__dirname, ".."),

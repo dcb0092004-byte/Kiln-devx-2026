@@ -25,6 +25,10 @@ Solver 由 Martin 负责。用户在 Kiln 前端使用 Cardano 钱包签署锁�
 |---|---|
 | `GET /health` | 返回 `{ ok: true, mock: boolean }`。 |
 | `GET /config` | 返回 shared 的 `SolverConfig`，包含模拟 ADA 价格和风险参数。Compare 的实时利率由前端 `/api/markets` 提供。 |
+| `GET /usdcx-limit` | 返回 `{ maxPrincipal }`，以十进制字符串表示可用于单笔 USDCx 交付的本金上限（六位精度的最小单位）。从 Circle 库存扣除已预留订单和本次桥费，最低为零，受单笔限额约束。仅作即时估算，不预占资产，不代表 Aave 授信。未开启或查询失败返回 503。 |
+| `POST /orders/:id/reserve-watch` | 仅供本地演示监听程序报告未花费的储备、订单承诺和期限，返回该订单是否触发压力价。拒绝带浏览器来源的请求。 |
+| `POST /orders/:id/price-drop` | 仅显式启用 `--price-demo`、绑定 127.0.0.1 的 Preprod Solver 可用。只接受明确允许的本地页面来源、已交付且监听程序最近核验过的单笔订单。与预览不符或重复触发返回 409。有效时返回 202，表示已请求模拟，链上确认后方可展示成功。 |
+| `POST /preflight` | 签名前以 `{ terms }` 核验条款、收款路由和 Solver 当前可用的 WETH。Cardano 收款还检查桥和 Circle USDC 库存。成功返回 `{ ok: true }`，不登记订单、不预占资产、不发交易。路由不可用或库存不足时返回 `503 DELIVERY_UNAVAILABLE`。放款时仍须重新检查。 |
 | `POST /orders` | 首次有效提交返回 `201 { orderId }`，`orderId` 等于 `lockTxHash`。相同订单重试返回 `200` 和同一 ID。登记成功后由后台核验和放款，参数错误返回 shared 定义的 `400 ApiError`。 |
 | `GET /orders/:id` | 返回 `OrderView`，阶段固定为 `lock`、`borrow`、`deliver`。不存在时返回 `404`。 |
 | `GET /positions?owner=addr_test1...` | 返回该 owner 的 `Position[]`，包含抵押、借款、风险指标和仓位状态。 |
@@ -62,6 +66,7 @@ SQLite 保存订单、已验证的锁仓输出引用、各阶段交易和回执�
 - `borrow`、ERC-20 `transfer` 和 `depositToRemote` 在广播前持久化已签名交易、nonce 和预计算哈希。`approve` 和 `supply` 同样需要可恢复的记录或基于链上结果的幂等处理。
 - 重启时按已保存的交易哈希查询结果。RPC 接收情况未知时，可以重播相同的签名交易。暂时查不到回执的动作继续等待，避免重新签一笔语义相同的交易。明确 revert 的动作才按 `MAX_RETRIES` 策略重试或结束。
 - 订单验锁前禁止借款，借款确认前禁止交付。每个订单最多成功执行一次借款和一次交付。已成功借款但交付失败时，保留借款证据和交付错误。
+- 在支持 [TopUp](kiln.md) 的部署上，借款后按当前的交易哈希和输出序号跟踪仓位。确认花费该输出的 Kiln 交易后，若原收据销毁则记为退款。若没有铸造或销毁，核对唯一续存输出的收据、地址、条款、实际余额增量和 Datum 后，单独保存新引用和抵押额。每次轮询最多推进一次，原订单 ID 和 Terms 保持不变。确认补仓后 `Position.topUpTxHash` 返回最新续存交易的哈希，补仓前省略。仓位页以 Solver 已确认的抵押和模拟价格展示健康因子。历史部署不能使用新脚本补仓。
 - Positions 用仓位的 Cardano 数据计算健康因子 `抵押 ADA × ADA 价格 × 0.65 ÷ 借款美元`，清算价为 `借款美元 ÷ (抵押 ADA × 0.65)`。以真实 Refund 的链上证据更新 `refunded`，即使对应交付订单已经结束。
 
 ## 实施顺序

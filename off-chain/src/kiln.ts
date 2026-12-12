@@ -1,3 +1,4 @@
+import { walletSpendParts, type WalletSpendParams } from "@contracts-library/meshjs";
 import {
   applyParamsToScript,
   type BuiltTx,
@@ -8,6 +9,7 @@ import {
   mConStr0,
   mConStr1,
   mConStr2,
+  mConStr3,
   mint,
   type NetworkInput,
   output,
@@ -50,6 +52,10 @@ export type KilnNetwork = "preprod" | "preview" | "mainnet" | "devnet";
 /** What a Kiln deployment is: the validator's parameters. */
 export type KilnDeployment = {
   network: KilnNetwork;
+  smartWallet?: import("./smart-wallet.js").WalletDeployment;
+  /** Published identities, when loading an existing deployment. */
+  policyId?: string;
+  lockAddress?: string;
   /** The contracts-library Settings instance holding pause_protocol. */
   settings: SettingsRef;
   /** The validator's min_fee parameter, lovelace, as an integer string. */
@@ -96,6 +102,8 @@ export type LockDatum = {
 
 export type BuildLockInput = {
   terms: Terms;
+  smartWallet?: Pick<WalletSpendParams, "walletUtxo" | "settingsUtxo" | "script" | "datum" | "spenderScripts">;
+  reserve?: { amount: bigint; expiresAt: number };
   /** The origination fee, lovelace; at least the deployment's minFeeLovelace. */
   feeLovelace: bigint;
   /**
@@ -144,7 +152,7 @@ const SLOT_MARGIN_MS = 60_000;
 // Redeemers, in constructor order.
 const MINT_RECEIPT = mConStr0([]);
 const BURN_RECEIPT = mConStr1([]);
-export const SPEND_REDEEMERS = { Refund: mConStr0([]), Close: mConStr1([]), Liquidate: mConStr2([]) };
+export const SPEND_REDEEMERS = { Refund: mConStr0([]), Close: mConStr1([]), Liquidate: mConStr2([]), TopUp: mConStr3([]) };
 const REFUND = SPEND_REDEEMERS.Refund;
 
 // ----------------------------- Pure helpers ----------------------------------
@@ -225,6 +233,19 @@ export function decodeLockDatumCbor(cbor: string): LockDatum {
   };
 }
 
+/** Read the fixed grant for a matching lock without building or signing a transaction. */
+export function readReserve(reserve: UTxO, datum: LockDatum, now = Date.now()) {
+  const grant = deserializeDatum<{ constructor: number; fields: JsonField[] }>(reserve.output.plutusData ?? "");
+  const [owner, commitment, amount, expiry] = grant.fields;
+  const delta = BigInt(amount?.int ?? 0);
+  const expiresAt = Math.min(Number(expiry?.int), Number(datum.refundAfter));
+  if (Number(grant.constructor) !== 0 || grant.fields.length !== 4 || owner?.bytes !== datum.owner ||
+      commitment?.bytes !== datum.termsCommitment || delta <= 0n || !Number.isSafeInteger(expiresAt) || expiresAt <= now) {
+    throw new Error("Invalid or expired reserve");
+  }
+  return { amount: delta, expiresAt };
+}
+
 /** Decode the inline datum of a lock UTxO. */
 export function decodeLockDatum(utxo: UTxO): LockDatum {
   const cbor = utxo.output.plutusData;
@@ -285,11 +306,24 @@ export class KilnContract {
       ...(input.costModels ? { costModels: input.costModels } : {}),
     });
     this.scripts = deriveKilnScripts(input.deployment, input.network);
+    const { policyId, lockAddress } = input.deployment;
+    if ((policyId !== undefined && policyId !== this.scripts.policyId) ||
+        (lockAddress !== undefined && lockAddress !== this.scripts.lockAddress)) {
+      throw new Error("Kiln deployment does not match the bundled blueprint. Use the matching script version.");
+    }
   }
 
   /** The parameterised script, policy id, lock address and fee address. Pure: no network. */
   getScripts(): KilnScripts {
     return this.scripts;
+  }
+
+  getReserveScript() {
+    const code = applyParamsToScript(findValidator(requireBundledBlueprint(), "reserve.spend"), [
+      this.scripts.policyId, this.deployment.solverPkh,
+    ]);
+    const script = { code, version: LANGUAGE_VERSION };
+    return { script, address: this.builder.scriptAddress(script) };
   }
 
   private requireWallet(): Payer {
@@ -354,8 +388,29 @@ export class KilnContract {
       refundAfter: BigInt(input.refundAfterMs),
     };
 
-    return this.builder.build(
+    const grant = input.reserve;
+    if (grant && (grant.amount <= 0n || !Number.isSafeInteger(grant.expiresAt) ||
+        grant.expiresAt <= until || grant.expiresAt > input.refundAfterMs)) {
+      throw new Error("Choose a positive reserve expiring after the lock deadline and by refundAfter");
+    }
+    const source = input.smartWallet;
+    const withdrawal = collateral + (grant?.amount ?? 0n);
+    const funds = source?.walletUtxo.output.amount ?? [];
+    if (source && BigInt(funds.find(a => a.unit === "lovelace")?.quantity ?? 0) <= withdrawal) {
+      throw new Error("Insufficient Smart Wallet balance for the lock, reserve and wallet continuation");
+    }
+    // Replace the library's unlabelled payout with Kiln's own lock and optional reserve.
+    const funding = source ? walletSpendParts({
+      ...source, signers: [owner], payoutAddress: lockAddress,
+      payoutAmount: [{ unit: "lovelace", quantity: withdrawal.toString() }],
+      changeAmount: funds.map(a => a.unit === "lovelace"
+        ? { ...a, quantity: (BigInt(a.quantity) - withdrawal).toString() } : a),
+    }).filter(part => !part || !("kind" in part) || part.kind !== "output" || part.label !== undefined)
+      : [guard.pubKey({ keyHash: owner })];
+
+    const built = await this.builder.build(
       [
+        ...funding,
         mint.plutus({
           script: { code: kiln, version: LANGUAGE_VERSION },
           redeemer: { data: MINT_RECEIPT },
@@ -374,12 +429,63 @@ export class KilnContract {
           label: "fee",
         }),
         referenceInput({ utxo: settingsUtxo, label: "settings" }),
-        guard.pubKey({ keyHash: owner }),
+        grant && output({
+          address: this.getReserveScript().address,
+          value: { lovelace: grant.amount },
+          datum: { type: "inline", data: mConStr0([owner, commitment, grant.amount, BigInt(grant.expiresAt)]) },
+          label: "reserve",
+        }),
         validity({ until }),
       ],
       { payer: wallet },
     );
+    if (grant && built.outputs.find(o => o.address === this.getReserveScript().address)?.value.lovelace !== grant.amount) {
+      throw new Error("Reserve is below the ledger minimum");
+    }
+    return built;
   };
+
+  /** The executor supplies its own wallet for fees and collateral. */
+  async buildTopUp(lock: UTxO, reserve: UTxO, priceMicroUsd: bigint, now = Date.now()): Promise<BuiltTx> {
+    const wallet = this.requireWallet();
+    const { script, address } = this.getReserveScript();
+    if (!this.isLock(lock) || reserve.output.address !== address || reserve.input.txHash !== lock.input.txHash) {
+      throw new Error("Expected the original lock and its companion reserve");
+    }
+    const datum = decodeLockDatum(lock);
+    if (priceMicroUsd <= 0n || datum.collateral * priceMicroUsd * 65n >= datum.borrowAmount * 100_000_000n) {
+      throw new Error("Price must be positive and health factor below one");
+    }
+    const { amount: delta, expiresAt } = readReserve(reserve, datum, now);
+    const until = Math.min(expiresAt, now + LOCK_TTL_MS);
+    const solver = this.deployment.solverPkh;
+    if (paymentKeyHashOf((await this.builder.readPayer(wallet)).changeAddress) !== solver) {
+      throw new Error("TopUp requires the Solver wallet");
+    }
+    const settings = await findSettingsUtxo(this.provider, this.deployment.settings);
+    if (!settings) throw new Error("Settings UTxO not found");
+    const current = BigInt(lock.output.amount.find(a => a.unit === "lovelace")!.quantity);
+    return this.builder.build([
+      spend.plutus({ utxo: lock, script: { code: this.scripts.kiln, version: LANGUAGE_VERSION },
+        redeemer: { data: SPEND_REDEEMERS.TopUp } }),
+      spend.plutus({ utxo: reserve, script, redeemer: { data: mConStr0([priceMicroUsd]) } }),
+      output({ label: "lock", address: lock.output.address,
+        value: { lovelace: current + delta, [receiptUnit(this.scripts.policyId, datum.termsCommitment)]: 1n },
+        datum: { type: "inline", data: lockDatumData({ ...datum, collateral: datum.collateral + delta }) } }),
+      referenceInput({ utxo: settings }), guard.pubKey({ keyHash: solver }), validity({ until }),
+    ], { payer: wallet });
+  }
+
+  async buildCancelReserve(reserve: UTxO): Promise<BuiltTx> {
+    const wallet = this.requireWallet();
+    const { script, address } = this.getReserveScript();
+    if (reserve.output.address !== address) throw new Error("Wrong reserve address");
+    const owner = paymentKeyHashOf((await this.builder.readPayer(wallet)).changeAddress);
+    return this.builder.build([
+      spend.plutus({ utxo: reserve, script, redeemer: { data: mConStr1([]) } }),
+      guard.pubKey({ keyHash: owner }),
+    ], { payer: wallet });
+  }
 
   /**
    * Build the refund transaction: spend the lock (Refund), burn the receipt,

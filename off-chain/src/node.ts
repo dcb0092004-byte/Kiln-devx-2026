@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import { config as loadDotenv } from "dotenv";
 import {
   BlockfrostProvider,
+  KoiosProvider,
   customNetwork,
   MeshWallet,
   type NetworkInput,
@@ -36,10 +37,11 @@ const demeterUrl = (network: Network, apiKey: string) =>
 //     needed, and the devnet's faucet (YACI_ADMIN_URL) can fund wallets.
 //   • INDEXER_URL absent → Demeter's Blockfrost-compatible API, which needs
 //     DEMETER_API_KEY.
-export type ChainProvider = BlockfrostProvider | YaciProvider;
+export type ChainProvider = BlockfrostProvider | KoiosProvider | YaciProvider;
 
 export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
+  | { kind: "koios" }
   | { kind: "blockfrost"; url: string };
 
 export type KilnEnv = {
@@ -84,6 +86,8 @@ export function loadEnv(
   if (indexerUrl) {
     const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
+  } else if (network === "preprod" && !process.env.DEMETER_API_KEY?.trim()) {
+    provider = { kind: "koios" };
   } else {
     const apiKey = (process.env.DEMETER_API_KEY ?? "").trim();
     if (!apiKey) missing.push("DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
@@ -110,6 +114,7 @@ export function loadEnv(
 
 /** Construct the chain provider described by the resolved environment. */
 export function createProvider(config: ProviderConfig): ChainProvider {
+  if (config.kind === "koios") return new KoiosProvider("preprod");
   if (config.kind === "yaci") {
     // Two-arg form wires up the faucet/topup admin API when available.
     return config.adminUrl
@@ -172,6 +177,7 @@ export type DeploymentFile = {
   network: KilnNetwork;
   settings: SettingsRef;
   settingsDeployment: SettingsDeployment;
+  smartWallet?: KilnDeployment["smartWallet"];
   settingsTxHash?: string;
   minFeeLovelace?: string;
   minRefundDelayMs?: number;
@@ -215,6 +221,8 @@ export function requireKilnDeployment(file: DeploymentFile): KilnDeployment {
   }
   return {
     network: file.network,
+    policyId: file.policyId,
+    lockAddress: file.lockAddress,
     settings: file.settings,
     minFeeLovelace,
     minRefundDelayMs,

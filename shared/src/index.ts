@@ -5,3 +5,4 @@ export * from "./api.js";
 export * from "./commitment.js";
 export * from "./constants.js";
 export * from "./units.js";
+export * from "./protection.js";

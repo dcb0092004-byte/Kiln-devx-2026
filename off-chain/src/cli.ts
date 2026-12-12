@@ -10,10 +10,12 @@ import {
   toBaseUnits,
 } from "@kiln/shared";
 
+import { protectionPrice, SolverOffline } from "./protection.js";
 import { hasBundledBlueprint } from "./contract.js";
 import {
   DEFAULT_MIN_REFUND_DELAY_MS,
   decodeLockDatum,
+  readReserve,
   deriveKilnScripts,
   earliestRefundAfter,
   type KilnDeployment,
@@ -47,7 +49,7 @@ import { chainTime, launchSettings, settingsRefFor } from "./settings.js";
 //   npx tsx src/cli.ts settings-init [delayMs] # launch the Settings instance
 //   npx tsx src/cli.ts deploy [solverPkh] [minFeeLovelace] [minRefundDelayMs]
 //   npx tsx src/cli.ts pause | unpause
-//   npx tsx src/cli.ts lock <collateralAda> <borrowUsdc> <receiveAddress>
+//   npx tsx src/cli.ts lock <collateralAda> <borrowUsdc> <receiveAddress> [reserveAda]
 //   npx tsx src/cli.ts refund <lockTxHash>
 //   npx tsx src/cli.ts locks [all]
 
@@ -246,9 +248,9 @@ function originationFeeLovelace(borrowUsd: number, adaUsd: number, minFee: bigin
 }
 
 async function lock(args: string[]): Promise<void> {
-  const [collateralAda, borrowUsdc, receiveAddress] = args;
+  const [collateralAda, borrowUsdc, receiveAddress, reserveAda] = args;
   if (receiveAddress === undefined) {
-    throw new Error("usage: lock <collateralAda> <borrowUsdc> <receiveAddress>");
+    throw new Error("usage: lock <collateralAda> <borrowUsdc> <receiveAddress> [reserveAda]");
   }
   const { contract, wallet, provider, file, deployment } = await connectKiln();
   const owner = await wallet.getChangeAddress();
@@ -281,7 +283,9 @@ async function lock(args: string[]): Promise<void> {
   );
   const refundAfterMs = earliestRefundAfter(deployment, terms, now);
 
-  const built = await contract.buildLock({ terms, feeLovelace, refundAfterMs, now });
+  if (reserveAda && file.network !== "preprod") throw new Error("Protected locks require Preprod");
+  const reserve = reserveAda ? { amount: BigInt(toBaseUnits(reserveAda)), expiresAt: refundAfterMs } : undefined;
+  const built = await contract.buildLock({ terms, feeLovelace, refundAfterMs, now, reserve });
   await built.sign();
   await built.submit();
   await waitForTx(provider, built.txHash, owner);
@@ -293,6 +297,95 @@ async function lock(args: string[]): Promise<void> {
   console.log(`  refund from: ${new Date(refundAfterMs).toISOString()}`);
   console.log("POST /orders body for the Solver:");
   console.log(JSON.stringify({ terms, lockTxHash: built.txHash }));
+}
+
+// One executor per Solver wallet. Discover grants from the chain, even after
+// the owner closes the browser. Verify each grant against its delivered Solver order.
+async function watchWallet(solver: URL) {
+  const { file, contract, provider, wallet } = await connectKiln();
+  if (file.network !== "preprod" || !file.policyId || !file.lockAddress ||
+      paymentKeyHashOf(await wallet.getChangeAddress()) !== file.solverPkh) {
+    throw new Error("Expected the published Preprod deployment and its Solver");
+  }
+  const address = contract.getReserveScript().address;
+  const watched = new Set<string>();
+  const scan = async () => {
+    const grants = await provider.fetchAddressUTxOs(address);
+    if (!grants.length) return;
+    const locks = await contract.listLocks();
+    for (const lock of locks) {
+      const orderId = lock.input.txHash;
+      const funds = grants.filter(u => u.input.txHash === orderId);
+      if (funds.length !== 1) continue;
+      const datum = decodeLockDatum(lock);
+      if (Date.now() >= Number(datum.refundAfter)) continue;
+      try {
+        const price = await protectionPrice(solver, orderId, datum, readReserve(funds[0]!, datum));
+        if (!watched.has(orderId)) {
+          watched.add(orderId);
+          console.log("Monitoring", orderId);
+        }
+        if (price !== undefined) return await contract.buildTopUp(lock, funds[0]!, price);
+      } catch {
+        console.warn("Protection deferred for", orderId);
+      }
+    }
+  };
+  for (;;) {
+    const built = await scan().catch(() => console.warn("Position scan unavailable"));
+    if (built) {
+      // Stop on ambiguous submission. Never sign a replacement automatically.
+      await built.sign();
+      console.log("Submitting TopUp", built.txHash);
+      await built.submit();
+      await waitForTx(provider, built.txHash, contract.getScripts().lockAddress);
+      console.log("TopUp indexed", built.txHash);
+    }
+    await new Promise(resolve => setTimeout(resolve, 15000));
+  }
+}
+
+async function protection(id: string, solver?: URL) {
+  if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Expected the original lock transaction hash");
+  const { contract, provider, wallet, file } = await connectKiln();
+  if (file.network !== "preprod" || !file.policyId || !file.lockAddress) throw new Error("Expected a published Preprod deployment");
+  const { address } = contract.getReserveScript();
+  const liveReserve = async () => {
+    const grants = (await provider.fetchAddressUTxOs(address)).filter(u => u.input.txHash === id);
+    if (grants.length !== 1) throw new Error("Expected one unspent reserve for this lock");
+    return grants[0]!;
+  };
+  if (!solver) {
+    const cancel = await contract.buildCancelReserve(await liveReserve());
+    await cancel.sign();
+    console.log("Cancelling reserve", cancel.txHash);
+    await cancel.submit();
+    await waitForTx(provider, cancel.txHash);
+    return;
+  }
+  if (paymentKeyHashOf(await wallet.getChangeAddress()) !== file.solverPkh) throw new Error("Expected the Solver wallet");
+  for (;;) {
+    const lock = (await contract.listLocks()).find(u => u.input.txHash === id);
+    if (!lock) throw new Error("Original lock not live. Check the position before restarting.");
+    const funds = await liveReserve();
+    const datum = decodeLockDatum(lock);
+    if (Date.now() >= Number(datum.refundAfter)) throw new Error("The refund window has opened");
+    const price = await protectionPrice(solver, id, datum).catch(error => {
+      if (!(error instanceof SolverOffline)) throw error;
+      console.warn("Solver unavailable. Checking again in 15 seconds.");
+      return undefined;
+    });
+    if (price !== undefined) {
+      const built = await contract.buildTopUp(lock, funds, price);
+      await built.sign();
+      console.log("Submitting TopUp", built.txHash);
+      await built.submit();
+      await waitForTx(provider, built.txHash, contract.getScripts().lockAddress);
+      console.log("TopUp indexed", built.txHash);
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 15_000));
+  }
 }
 
 async function refund(lockTxHash: string): Promise<void> {
@@ -367,6 +460,18 @@ async function main(): Promise<void> {
     case "lock":
       await lock(args);
       break;
+    case "watch-wallet":
+      if (!args[0]) throw new Error("usage: watch-wallet <solverUrl>");
+      await watchWallet(new URL(args[0]));
+      break;
+    case "protect":
+      if (!args[0] || !args[1]) throw new Error("usage: protect <lockTxHash> <solverUrl>");
+      await protection(args[0], new URL(args[1]));
+      break;
+    case "cancel-reserve":
+      if (!args[0]) throw new Error("usage: cancel-reserve <lockTxHash>");
+      await protection(args[0]);
+      break;
     case "refund":
       if (args[0] === undefined) throw new Error("usage: refund <lockTxHash>");
       await refund(args[0]);
@@ -377,7 +482,7 @@ async function main(): Promise<void> {
     default:
       throw new Error(
         `Unknown command "${command}". ` +
-          "Use: status | settings-init | deploy | pause | unpause | lock | refund | locks",
+          "Use: status | settings-init | deploy | pause | unpause | lock | protect | watch-wallet | cancel-reserve | refund | locks",
       );
   }
 }

@@ -21,7 +21,7 @@ type KoiosTx = { tx_hash: string; block_height: number; tx_timestamp: number; ou
   } } }[];
 };
 type BlockfrostOutput = { address: string; output_index: number; amount: Quantity[]; inline_datum?: string };
-type LockDatum = { owner: string; collateral: bigint; borrow: bigint; commitment: string; refundAfter: bigint };
+type LockDatum = { owner: string; collateral: bigint; borrow: bigint; fee: bigint; commitment: string; refundAfter: bigint };
 export type Lock = { index: number; time: number; height: number; datum: LockDatum };
 
 export function credentials(address: string) {
@@ -49,7 +49,7 @@ function decodeDatum(hex: string): LockDatum {
   if (!/^[0-9a-f]{56}$/.test(owner.bytes ?? "") || !/^[0-9a-f]{64}$/.test(commitment.bytes ?? "") ||
       [collateral, borrow, fee, refund].some(field => field.int === undefined)) throw new Error("Invalid Lock datum fields");
   if ([collateral, borrow, refund].some(field => BigInt(field.int!) <= 0n) || BigInt(fee.int!) < 0n) throw new Error("Invalid Lock datum amounts");
-  return { owner: owner.bytes!, collateral: BigInt(collateral.int!), borrow: BigInt(borrow.int!), commitment: commitment.bytes!, refundAfter: BigInt(refund.int!) };
+  return { owner: owner.bytes!, collateral: BigInt(collateral.int!), borrow: BigInt(borrow.int!), fee: BigInt(fee.int!), commitment: commitment.bytes!, refundAfter: BigInt(refund.int!) };
 }
 
 export function matchesLock(lock: Lock, terms: Terms, commitment: string) {
@@ -95,7 +95,7 @@ export class Cardano {
   constructor(private deployment: Deployment, private blockfrost?: string) {}
 
   private transactions(hashes: string[], scripts = false, bytecode = false) {
-    return request<KoiosTx[]>(koios, "tx_info", { _tx_hashes: hashes, _assets: true, _scripts: scripts, _bytecode: bytecode });
+    return request<KoiosTx[]>(koios, "tx_info", { _tx_hashes: hashes, _inputs: true, _assets: true, _scripts: scripts, _bytecode: bytecode });
   }
 
   async tip() {
@@ -166,16 +166,43 @@ export class Cardano {
     }
   }
 
-  async refunded(order: Order) {
-    if (await this.live(order.id, order.outputIndex!)) return false;
-    const hashes = await this.addressTxs(this.deployment.lockAddress, order.lockHeight!);
+  // Follow one confirmed spend at a time, including spends that occurred
+  // while the process was offline. A commitment alone cannot identify a lock.
+  async positionChange(order: Order): Promise<Pick<Order, "continuation" | "refunded"> | undefined> {
+    const current = order.continuation ?? {
+      hash: order.id, index: order.outputIndex!, height: order.lockHeight!, collateral: order.terms.collateralLovelace,
+    };
+    if (await this.live(current.hash, current.index)) return;
+    const { lockAddress, policyId } = this.deployment;
+    const hashes = await this.addressTxs(lockAddress, current.height);
+    const tip = await this.tip();
+    const receipt = (asset: KoiosAsset) => asset.policy_id === policyId && asset.asset_name === order.commitment;
     for (let offset = 0; offset < hashes.length; offset += 25) {
-      const page = await this.transactions(hashes.slice(offset, offset + 25), true);
-      if (page?.some(tx => tx.inputs.some(input => input.tx_hash === order.id && input.tx_index === order.outputIndex) &&
-        tx.assets_minted?.some(asset => asset.policy_id === this.deployment.policyId &&
-          asset.asset_name === order.commitment && asset.quantity === "-1"))) return true;
+      const page = await this.transactions(hashes.slice(offset, offset + 25), true, true);
+      for (const tx of page ?? []) {
+        const input = tx.inputs.find(i => i.tx_hash === current.hash && i.tx_index === current.index);
+        if (!input || !Number.isSafeInteger(tx.block_height) || tx.block_height >= tip ||
+            !tx.plutus_contracts?.some(c => c.script_hash === policyId && c.valid_contract &&
+              c.input.redeemer.purpose === "spend")) continue;
+        if (tx.assets_minted?.some(a => receipt(a) && a.quantity === "-1")) return { refunded: true };
+        const outputs = tx.outputs.filter(o => o.payment_addr.bech32 === lockAddress);
+        const next = outputs[0];
+        if (tx.assets_minted?.length || outputs.length !== 1 || !input.inline_datum?.bytes ||
+            !next.inline_datum?.bytes || next.asset_list?.length !== 1 || !receipt(next.asset_list[0]) ||
+            next.asset_list[0].quantity !== "1" || !Number.isSafeInteger(next.tx_index)) return;
+        const before = decodeDatum(input.inline_datum.bytes);
+        const after = decodeDatum(next.inline_datum.bytes);
+        const delta = after.collateral - before.collateral;
+        if (before.collateral !== BigInt(current.collateral) || before.commitment !== order.commitment ||
+            before.owner !== credentials(order.terms.ownerAddress).payment || before.borrow !== BigInt(order.terms.borrowAmount) ||
+            before.refundAfter !== BigInt(order.refundAfter!) || after.commitment !== before.commitment ||
+            after.owner !== before.owner || after.borrow !== before.borrow || after.refundAfter !== before.refundAfter ||
+            after.fee !== before.fee || delta <= 0n || BigInt(next.value) - BigInt(input.value) !== delta ||
+            BigInt(next.value) < after.collateral) return;
+        return { continuation: { hash: tx.tx_hash, index: next.tx_index, height: tx.block_height,
+          collateral: after.collateral.toString() } };
+      }
     }
-    return false;
   }
 
   async mint(order: Order) {

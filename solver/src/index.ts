@@ -32,7 +32,9 @@ if (!conf.mock) mkdirSync(dirname(conf.dbPath), { recursive: true, mode: 0o700 }
 const store = new Store(conf.mock ? ":memory:" : conf.dbPath);
 const pipeline = conf.mock ? undefined : setupReal(conf, store);
 if (!conf.mock && !pipeline) console.warn("Solver read-only. Configure Sepolia credentials and deployments/preprod.json.");
-const app = appFor({ conf, store, ready: Boolean(pipeline) });
+const app = appFor({ conf, store, ready: Boolean(pipeline), capacity: pipeline?.capacity.bind(pipeline),
+  localPriceDemo: process.argv.includes("--price-demo") && conf.HOST === "127.0.0.1" && conf.CARDANO_NETWORK === "preprod",
+  bridgeLimit: pipeline?.bridgeLimit.bind(pipeline) });
 const server = serve({ fetch: app.fetch, hostname: conf.HOST, port: conf.PORT }, ({ port }) =>
   console.log(`Kiln Solver listening on http://${conf.HOST}:${port} (${conf.mock ? "mock" : "real"})`));
 

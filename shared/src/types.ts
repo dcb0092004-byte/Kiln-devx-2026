@@ -45,7 +45,18 @@ export interface Stage {
   error?: { code: ErrorCode; message: string };
 }
 
+/** Local Preprod presentation. The price applies to one original lock only. */
+export interface PriceDrop {
+  state: "ready" | "running" | "confirmed" | "expired" | "offline";
+  reserveLovelace: string;
+  expiresAt: number;
+  basePrice: number;
+  stressPrice: number;
+  topUpTxHash?: string;
+}
+
 export interface OrderView {
+  priceDrop?: PriceDrop;
   /** Equal to lockTxHash. */
   id: string;
   lockTxHash: string;
@@ -56,6 +67,7 @@ export interface OrderView {
 }
 
 export interface Position {
+  priceDrop?: PriceDrop;
   orderId: string;
   ownerAddress: string;
   collateralLovelace: string;
@@ -68,6 +80,8 @@ export interface Position {
   /** Collateral value x 0.65 / borrowed value. */
   healthFactor: number;
   status: "active" | "refunded" | "closed";
+  /** Most recently confirmed continuation, absent before a TopUp. */
+  topUpTxHash?: string;
 }
 
 export interface Market {

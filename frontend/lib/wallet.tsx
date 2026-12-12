@@ -78,7 +78,7 @@ type WalletContext = {
   connect: (id: string) => Promise<void>;
   connectDemo: () => void;
   disconnect: () => void;
-  refreshBalance: () => Promise<void>;
+  refreshBalance: () => Promise<bigint | undefined>;
 };
 
 const Ctx = createContext<WalletContext | null>(null);
@@ -142,7 +142,6 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       api: null,
       address: DEMO_ADDRESS,
       networkId: 0,
-      lovelace: 10_000_000_000n,
       demo: true,
     });
     localStorage.setItem(KEY, DEMO_ID);
@@ -157,7 +156,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const refreshBalance = useCallback(async () => {
     if (!connected?.api) return;
     const balance = await connected.api.getBalance().catch(() => undefined);
-    if (balance !== undefined) setConnected((c) => (c ? { ...c, lovelace: safeLovelace(balance) } : c));
+    const lovelace = balance === undefined ? undefined : safeLovelace(balance);
+    setConnected((c) => (c?.api === connected.api ? { ...c, lovelace } : c));
+    return lovelace;
   }, [connected]);
 
   // Wallet extensions inject window.cardano shortly after load: read it twice.

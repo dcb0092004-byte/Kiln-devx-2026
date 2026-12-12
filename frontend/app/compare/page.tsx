@@ -10,6 +10,7 @@ import { formatPercent, userApr } from "@/lib/fees";
 import { useFlow } from "@/lib/flow";
 import { useI18n } from "@/lib/i18n";
 import { FIXTURE_MARKETS, isSelectable, type MarketLabel, marketLabel } from "@/lib/markets/fixtures";
+import { useSolverConfig } from "@/lib/use-solver-config";
 import { badge, type BadgeTone, btnGhost, btnPrimary, h1 } from "@/lib/ui";
 
 const LABEL_TONE: Record<MarketLabel, BadgeTone> = {
@@ -24,6 +25,7 @@ type Sort = "apr" | "time";
 export default function ComparePage() {
   const { t } = useI18n();
   const router = useRouter();
+  const { config, offline } = useSolverConfig();
   const { flow, hydrated, update } = useFlow();
   const [markets, setMarkets] = useState<Market[] | null>(null);
   const [sort, setSort] = useState<Sort>("apr");
@@ -46,7 +48,8 @@ export default function ComparePage() {
     return [...markets].sort((a, b) => Number(isSelectable(b)) - Number(isSelectable(a)) || key(a) - key(b));
   }, [markets, sort]);
 
-  if (hydrated && !flow.amount) return <MissingStep />;
+  if (!config) return <p role="status">{t(offline ? "common.solverOffline" : "protect.wait")}</p>;
+  if (hydrated && (!flow.mode || !flow.amount || (flow.mode === "protected" && !flow.quote?.selected))) return <MissingStep />;
 
   const selected = rows.find((m) => m.id === flow.selectedMarketId && isSelectable(m));
 
@@ -100,7 +103,7 @@ export default function ComparePage() {
               return (
                 <tr
                   key={m.id}
-                  onClick={() => selectable && update({ selectedMarketId: m.id, marketApr: m.borrowApr })}
+                  onClick={() => selectable && update({ selectedMarketId: m.id, marketApr: m.borrowApr, marketSample: tag === "sample", riskAccepted: false })}
                   className={`border-b border-line/70 last:border-0 ${
                     selectable ? "cursor-pointer hover:bg-ember-soft/40" : "text-ink-soft"
                   } ${active ? "bg-ember-soft/60" : ""}`}
@@ -114,7 +117,7 @@ export default function ComparePage() {
                         aria-label={`${m.protocol} ${m.asset}, ${m.chain}`}
                         disabled={!selectable}
                         checked={active}
-                        onChange={() => update({ selectedMarketId: m.id, marketApr: m.borrowApr })}
+                        onChange={() => update({ selectedMarketId: m.id, marketApr: m.borrowApr, marketSample: tag === "sample", riskAccepted: false })}
                       />
                       <span>
                         <span className="block font-semibold text-ink">{m.protocol}</span>
@@ -125,9 +128,9 @@ export default function ComparePage() {
                   <td className="px-3 py-4">{m.chain}</td>
                   <td className="figure px-3 py-4 text-right">
                     <span className={selectable ? "text-base font-semibold text-ink" : ""}>
-                      {formatPercent(selectable ? userApr(m.borrowApr) : m.borrowApr)}
+                      {formatPercent(selectable ? userApr(m.borrowApr, config.spreadApr) : m.borrowApr)}
                     </span>
-                    {selectable && <span className="block text-[11px]">{formatPercent(m.borrowApr)} + 2.00%</span>}
+                    {selectable && <span className="block text-[11px]">{formatPercent(m.borrowApr)} + {formatPercent(config.spreadApr)}</span>}
                   </td>
                   <td className="figure px-3 py-4 text-right">{t("compare.minutes", { n: m.estMinutes })}</td>
                   <td className="px-3 py-4">{m.receiveAssets.length > 0 ? m.receiveAssets.join(" / ") : "—"}</td>
@@ -145,7 +148,7 @@ export default function ComparePage() {
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-xs text-ink-soft">{t("compare.aprNote")}</p>
+      <p className="mt-3 text-xs text-ink-soft">{t("compare.aprNote", { spread: formatPercent(config.spreadApr) })}</p>
 
       <div className="mt-8 flex items-center justify-between gap-4">
         <button type="button" className={btnGhost} onClick={() => router.push("/")}>
@@ -153,7 +156,7 @@ export default function ComparePage() {
         </button>
         <div className="flex items-center gap-4">
           {!selected && <span className="hidden text-sm text-ink-soft sm:inline">{t("compare.pick")}</span>}
-          <button type="button" className={btnPrimary} disabled={!selected} onClick={() => router.push("/risk")}>
+          <button type="button" className={btnPrimary} disabled={!selected} onClick={() => { if (selected) update({marketApr: selected.borrowApr, marketSample: marketLabel(selected) === "sample", riskAccepted: false}); router.push("/risk"); }}>
             {t("compare.next")} →
           </button>
         </div>

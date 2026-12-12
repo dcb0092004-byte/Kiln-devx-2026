@@ -16,7 +16,7 @@ if (existsSync(source)) {
   const file = JSON.parse(readFileSync(source, "utf-8"));
   const { minFeeLovelace, minRefundDelayMs, solverPkh, settings } = file;
   if (minFeeLovelace !== undefined && minRefundDelayMs !== undefined && solverPkh !== undefined && settings) {
-    deployment = { network: file.network, settings, minFeeLovelace, minRefundDelayMs, solverPkh };
+    deployment = { network: file.network, policyId: file.policyId, lockAddress: file.lockAddress, settings, minFeeLovelace, minRefundDelayMs, solverPkh };
     console.log(`Bundled the Kiln deployment from deployments/${network}.json`);
   } else {
     console.log(`deployments/${network}.json has no Kiln parameters yet: bundled none`);

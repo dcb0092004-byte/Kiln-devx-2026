@@ -43,13 +43,16 @@ export function ProgressView() {
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let completedPolls = 0;
     const poll = async () => {
       try {
         const o = await solver.getOrder(orderId);
         if (!alive) return;
         setOrder(o);
         setError(undefined);
-        if (isComplete(o) || hasFailed(o)) return;
+        if (hasFailed(o)) return;
+        // A delivered grant appears on the next watcher scan.
+        if (isComplete(o) && (o.priceDrop || ++completedPolls >= 10)) return;
       } catch (err) {
         if (!alive) return;
         const e = toKilnError(err);
@@ -109,6 +112,9 @@ export function ProgressView() {
       {done && (
         <div className="tile mt-8 flex flex-wrap items-center justify-between gap-4 border-glaze/40 p-6">
           <p className="font-display text-2xl text-glaze">{t("progress.done")}</p>
+          {order?.priceDrop && <Link href={`/simulate/${order.id}`} className={btnPrimary}>
+            {t(order.priceDrop.topUpTxHash ? "drop.replay" : "drop.open")} →
+          </Link>}
           <Link href="/positions" className={btnPrimary}>
             {t("progress.positions")} →
           </Link>

@@ -53,6 +53,7 @@ pub type SpendAction {
   Refund
   Close
   Liquidate
+  TopUp
 }
 
 /// refund_after is at most this long (7 days) after the lock's validity upper
@@ -113,8 +114,121 @@ validator kiln(
           assets.quantity_of(tx.mint, own_policy, lock.terms_commitment) == -1,
         }
       }
+      TopUp -> {
+        let settings = protocol_settings.read(
+          tx,
+          settings_policy,
+          settings_token_name,
+        )
+        expect Finite(upper) = tx.validity_range.upper_bound.bound_type
+        let policy = own_script_hash(tx, own_ref)
+        let (before, after) = lock_pair(tx, policy)
+        let increase = assets.lovelace_of(after.value) - assets.lovelace_of(
+          before.output.value,
+        )
+        let next = LockDatum { ..lock, collateral: lock.collateral + increase }
+        and {
+          !settings.pause_protocol,
+          list.has(tx.extra_signatories, solver_pkh),
+          upper <= lock.refund_after,
+          assets.is_zero(tx.mint),
+          increase > 0,
+          assets.flatten(assets.without_lovelace(before.output.value)) == [
+            (policy, lock.terms_commitment, 1),
+          ],
+          after.address == before.output.address,
+          after.reference_script == None,
+          assets.without_lovelace(after.value) == assets.without_lovelace(
+            before.output.value,
+          ),
+          after.datum == InlineDatum(next),
+        }
+      }
       Close -> fail @"Close is not implemented yet (task D7)"
       Liquidate -> fail @"Liquidate is not implemented yet (task D7)"
+    }
+  }
+
+  else(_) {
+    fail
+  }
+}
+
+fn lock_pair(tx: Transaction, policy: PolicyId) -> (Input, Output) {
+  expect [before] = list.filter(
+    tx.inputs,
+    fn(i) { i.output.address.payment_credential == Script(policy) },
+  )
+  expect [after] = list.filter(
+    tx.outputs,
+    fn(o) { o.address.payment_credential == Script(policy) },
+  )
+  (before, after)
+}
+
+pub type ReserveDatum {
+  owner: VerificationKeyHash,
+  terms_commitment: ByteArray,
+  amount: Int,
+  expires_at: Int,
+}
+
+pub type ReserveAction {
+  Execute { price: Int }
+  Cancel
+}
+
+// Separate script so the grant can depend on a specific Kiln deployment.
+// A genuine receipt plus zero mint forces Kiln to run TopUp on this input.
+validator reserve(kiln_policy: PolicyId, solver_pkh: VerificationKeyHash) {
+  spend(
+    datum: Option<ReserveDatum>,
+    action: ReserveAction,
+    own_ref: OutputReference,
+    tx: Transaction,
+  ) {
+    expect Some(grant) = datum
+    when action is {
+      Cancel -> list.has(tx.extra_signatories, grant.owner)
+      Execute { price } -> {
+        expect Finite(upper) = tx.validity_range.upper_bound.bound_type
+        expect Some(funds) = transaction.find_input(tx.inputs, own_ref)
+        let (before, after) = lock_pair(tx, kiln_policy)
+        expect InlineDatum(raw) = before.output.datum
+        expect lock: LockDatum = raw
+        and {
+          list.has(tx.extra_signatories, solver_pkh),
+          upper <= grant.expires_at,
+          grant.amount > 0,
+          funds.output.value == from_lovelace(grant.amount),
+          before.output_reference.transaction_id == own_ref.transaction_id,
+          before.output_reference != own_ref,
+          // Avoid double satisfaction even across differently parameterised grants.
+          list.all(
+            tx.inputs,
+            fn(i) {
+              when i.output.address.payment_credential is {
+                VerificationKey(_) -> True
+                Script(_) ->
+                  i.output_reference == own_ref || i.output_reference == before.output_reference
+              }
+            },
+          ),
+          assets.is_zero(tx.mint),
+          assets.quantity_of(
+            before.output.value,
+            kiln_policy,
+            grant.terms_commitment,
+          ) == 1,
+          lock.owner == grant.owner,
+          lock.terms_commitment == grant.terms_commitment,
+          price > 0,
+          lock.collateral * price * 65 < lock.borrow_amount * 100_000_000,
+          assets.lovelace_of(after.value) == assets.lovelace_of(
+            before.output.value,
+          ) + grant.amount,
+        }
+      }
     }
   }
 
@@ -569,5 +683,225 @@ test liquidate_is_not_implemented_yet() fail {
     datum,
     Liquidate,
     refund_tx(datum, datum.refund_after, test_solver, -1),
+  )
+}
+
+const increment = 32_051_283
+
+fn grant() -> ReserveDatum {
+  ReserveDatum {
+    owner: test_owner,
+    terms_commitment: test_commitment,
+    amount: increment,
+    expires_at: test_now,
+  }
+}
+
+fn top_up_tx() -> Transaction {
+  let datum = good_datum()
+  let next = LockDatum { ..datum, collateral: datum.collateral + increment }
+  let reserve_output = Output {
+    address: address.from_script(test_stranger),
+    value: from_lovelace(increment),
+    datum: InlineDatum(grant()),
+    reference_script: None,
+  }
+  Transaction {
+    ..placeholder,
+    inputs: [
+      Input {
+        output_reference: mock_output_reference(0),
+        output: lock_output(
+          datum,
+          receipt_value(datum.collateral, test_commitment),
+        ),
+      },
+      Input {
+        output_reference: mock_output_reference(1),
+        output: reserve_output,
+      },
+    ],
+    outputs: [
+      lock_output(next, receipt_value(next.collateral, test_commitment)),
+    ],
+    extra_signatories: [test_solver],
+    validity_range: interval.before(test_now),
+  }
+    |> with_settings(False)
+}
+
+fn execute(tx: Transaction) -> Bool {
+  reserve.spend(
+    test_kiln_policy,
+    test_solver,
+    Some(grant()),
+    Execute { price: 150_000 },
+    mock_output_reference(1),
+    tx,
+  )
+}
+
+test solver_alone_can_top_up() {
+  let tx = top_up_tx()
+  execute(tx) && run_spend(good_datum(), TopUp, tx)
+}
+
+test cannot_use_another_lock_or_replay_against_continuation() fail {
+  let tx = top_up_tx()
+  expect [lock, funds] = tx.inputs
+  let other = OutputReference {
+    ..lock.output_reference,
+    transaction_id: test_commitment,
+  }
+  execute(
+    Transaction {
+      ..tx,
+      inputs: [Input { ..lock, output_reference: other }, funds],
+    },
+  )
+}
+
+test cannot_count_two_reserves_against_one_increase() fail {
+  let tx = top_up_tx()
+  expect [lock, funds] = tx.inputs
+  execute(
+    Transaction {
+      ..tx,
+      inputs: [
+        lock,
+        funds,
+        Input { ..funds, output_reference: mock_output_reference(2) },
+      ],
+    },
+  )
+}
+
+test expired_grant_fails() fail {
+  execute(
+    Transaction { ..top_up_tx(), validity_range: interval.before(test_now + 1) },
+  )
+}
+
+test healthy_position_fails() fail {
+  reserve.spend(
+    test_kiln_policy,
+    test_solver,
+    Some(grant()),
+    Execute { price: 400_000 },
+    mock_output_reference(1),
+    top_up_tx(),
+  )
+}
+
+test wrong_executor_fails() fail {
+  execute(Transaction { ..top_up_tx(), extra_signatories: [test_stranger] })
+}
+
+test grant_amount_is_exact() fail {
+  let tx = top_up_tx()
+  expect [out] = tx.outputs
+  execute(
+    Transaction {
+      ..tx,
+      outputs: [
+        Output { ..out, value: receipt_value(282_051_284, test_commitment) },
+      ],
+    },
+  )
+}
+
+test reserve_cannot_pay_fees() fail {
+  let tx = top_up_tx()
+  expect [out] = tx.outputs
+  execute(
+    Transaction {
+      ..tx,
+      outputs: [
+        Output { ..out, value: receipt_value(282_051_282, test_commitment) },
+      ],
+    },
+  )
+}
+
+test cannot_rewrite_terms() fail {
+  let tx = top_up_tx()
+  expect [out] = tx.outputs
+  let fake = LockDatum {
+    ..good_datum(),
+    collateral: 282_051_283,
+    owner: test_stranger,
+  }
+  run_spend(
+    good_datum(),
+    TopUp,
+    Transaction { ..tx, outputs: [Output { ..out, datum: InlineDatum(fake) }] },
+  )
+}
+
+test cannot_remove_receipt() fail {
+  let tx = top_up_tx()
+  expect [out] = tx.outputs
+  run_spend(
+    good_datum(),
+    TopUp,
+    Transaction {
+      ..tx,
+      outputs: [Output { ..out, value: from_lovelace(282_051_283) }],
+    },
+  )
+}
+
+test cannot_reuse_continuation() fail {
+  let tx = top_up_tx()
+  expect [lock, funds] = tx.inputs
+  run_spend(
+    good_datum(),
+    TopUp,
+    Transaction {
+      ..tx,
+      inputs: [
+        lock,
+        funds,
+        Input { ..lock, output_reference: mock_output_reference(2) },
+      ],
+    },
+  )
+}
+
+test paused_top_up_fails() fail {
+  run_spend(good_datum(), TopUp, with_settings(top_up_tx(), True))
+}
+
+test cannot_top_up_during_refund_window() fail {
+  run_spend(
+    good_datum(),
+    TopUp,
+    Transaction {
+      ..top_up_tx(),
+      validity_range: interval.before(good_datum().refund_after + 1),
+    },
+  )
+}
+
+test owner_can_cancel_while_paused() {
+  let tx = Transaction { ..top_up_tx(), extra_signatories: [test_owner] }
+  reserve.spend(
+    test_kiln_policy,
+    test_solver,
+    Some(grant()),
+    Cancel,
+    mock_output_reference(1),
+    with_settings(tx, True),
+  )
+}
+
+test solver_cannot_cancel() fail {
+  reserve.spend(
+    test_kiln_policy,
+    test_solver,
+    Some(grant()),
+    Cancel,
+    mock_output_reference(1),
+    top_up_tx(),
   )
 }

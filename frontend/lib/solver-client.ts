@@ -1,5 +1,7 @@
 import {
   API_PATHS,
+  fromBaseUnits,
+  type UsdcxLimit,
   type CreateOrderRequest,
   type CreateOrderResponse,
   type HealthResponse,
@@ -7,8 +9,10 @@ import {
   KilnError,
   type OrderView,
   type Position,
+  type PriceDrop,
   SOLVER_DEFAULT_PORT,
   type SolverConfig,
+  type Terms,
 } from "@kiln/shared";
 
 // A typed client for the Solver API (shared/src/api.ts). Non-2xx responses
@@ -45,10 +49,30 @@ export function createSolverClient(base: string = SOLVER_URL, fetchImpl: typeof 
   return {
     baseUrl,
     health: () => request<HealthResponse>(API_PATHS.health),
-    config: () => request<SolverConfig>(API_PATHS.config),
+    config: async () => {
+      const c = await request<SolverConfig>(API_PATHS.config, { cache: "no-store" });
+      if (!c || c.simulatedPrice !== true ||
+          ![c.maxBorrowUsdc, c.adaUsdPrice, c.maxLtv, c.liquidationThreshold].every(v => Number.isFinite(v) && v > 0) ||
+          ![c.spreadApr, c.originationFeeRate, c.minFeeUsd, c.maxFeeUsd].every(v => Number.isFinite(v) && v >= 0) ||
+          c.maxLtv >= c.liquidationThreshold || c.liquidationThreshold > 1 || c.minFeeUsd > c.maxFeeUsd) {
+        throw new KilnError("INVALID_REQUEST", "Incomplete Solver quote");
+      }
+      return c;
+    },
+    usdcxLimit: async () => {
+      const limit = await request<UsdcxLimit>(API_PATHS.usdcxLimit, { cache: "no-store" });
+      if (typeof limit?.maxPrincipal !== "string" || !/^\d{1,16}$/.test(limit.maxPrincipal)) {
+        throw new KilnError("INVALID_REQUEST", "Invalid USDCx limit");
+      }
+      return fromBaseUnits(limit.maxPrincipal);
+    },
+    preflight: (terms: Terms) => request<{ ok: true }>(API_PATHS.preflight, { method: "POST", body: JSON.stringify({ terms }) }),
     createOrder: (req: CreateOrderRequest) =>
       request<CreateOrderResponse>(API_PATHS.orders, { method: "POST", body: JSON.stringify(req) }),
-    getOrder: (id: string) => request<OrderView>(API_PATHS.order(id)),
+    getOrder: (id: string) => request<OrderView>(API_PATHS.order(id), { cache: "no-store" }),
+    priceDrop: (id: string, ownerAddress: string, demo: PriceDrop) =>
+      request<{ ok: true }>(API_PATHS.priceDrop(id), { method: "POST",
+        body: JSON.stringify({ ownerAddress, reserveLovelace: demo.reserveLovelace, stressPrice: demo.stressPrice }) }),
     getPositions: (owner: string) => request<Position[]>(API_PATHS.positions(owner)),
   };
 }

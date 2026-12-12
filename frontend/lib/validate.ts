@@ -17,5 +17,5 @@ export function amountError(amount: string, maxUsdc: number): MessageKey | null 
 export function receiveAddressError(chain: ReceiveChain, address: string): MessageKey | null {
   const v = address.trim();
   if (chain === "cardano-preprod") return isCardanoTestnetAddress(v) ? null : "review.err.cardano";
-  return isEvmAddress(v) ? null : "review.err.sepolia";
+  return isEvmAddress(v) && !/^0x0{40}$/i.test(v) ? null : "review.err.sepolia";
 }
