@@ -16,11 +16,11 @@ The simulated demo is deployed:
 | Frontend | https://kiln-devx-2026.vercel.app | Vercel project `kiln-devx-2026` (team "Astrvo's projects") |
 | Solver, mock mode | https://kiln-solver.onrender.com | Render Blueprint `kiln`, service `kiln-solver` (Free, Singapore) |
 
-Both deploy from the fork [`Astrvo/Kiln-devx-2026`](https://github.com/Astrvo/Kiln-devx-2026), not from this repository. Render and Vercel install a GitHub app on the repository they deploy, and this repository's owner has not approved one; on the fork, both apps are installed with access to that one repository.
+The Solver deploys from this repository. Render's GitHub app is installed here, so every push to main redeploys `kiln-solver` in about five minutes. If Render does not start a deploy, open **kiln-solver** in its dashboard and choose **Manual Deploy > Deploy latest commit**.
 
-To put new work on the site after it lands on main here, sync the fork: run `gh repo sync Astrvo/Kiln-devx-2026`, or click **Sync fork** on the fork's GitHub page. Only the fork's owner and the collaborators they add can sync it. The sync is a push to the fork's main, so Vercel and Render both redeploy on their own, in a minute or two for Vercel and about five for Render. If Render does not start a deploy, open **kiln-solver** in its dashboard and choose **Manual Deploy > Deploy latest commit**.
+The frontend deploys from the fork [`Astrvo/Kiln-devx-2026`](https://github.com/Astrvo/Kiln-devx-2026). Vercel connects a repository in a personal GitHub account only for that account's owner, not for its collaborators, so the Vercel project cannot follow this repository. After a change lands on main here, sync the fork: run `gh repo sync Astrvo/Kiln-devx-2026`, or click **Sync fork** on the fork's GitHub page. Vercel then redeploys in a minute or two. Only the fork's owner and the collaborators they add can sync it.
 
-To deploy from this repository directly, its owner approves the Render and Vercel GitHub apps. Then follow the steps below, and both services redeploy on every push to main.
+To deploy the frontend from this repository as well, move the repository to a GitHub organization whose members include whoever runs the Vercel project, or have this repository's owner run the Vercel project.
 
 ## Limits to know first
 
@@ -28,7 +28,7 @@ To deploy from this repository directly, its owner approves the Render and Verce
 - **Render Free has no disk.** The mock keeps orders in memory, which is fine for the demo. The real Solver stores orders in SQLite (`SOLVER_DB_PATH`), and on the free plan that file is lost at every restart or deploy. See "Real chain" below.
 - **Render Free hours.** 750 instance hours a month per workspace, enough for one service running all month.
 - **Vercel Hobby is for personal, non-commercial use.** A hackathon demo fits. A commercial launch needs the Pro plan.
-- **GitHub access.** Render and Vercel each install a GitHub app on the repository. The repository belongs to `dcb0092004-byte`, so its owner must approve the install, or deploy from a fork you own.
+- **GitHub access.** Render and Vercel each install a GitHub app on the repository they deploy, and only the account that owns the repository can install one. Vercel also connects a repository in a personal account only for that account's owner; in an organization, any member with write access to the repository can. That is why the live frontend deploys from a fork.
 
 ## 1. Solver on Render
 
